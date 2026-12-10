@@ -58,7 +58,6 @@ onUnmounted(() => temaDoSistema.removeEventListener('change', acompanharSistema)
   >
     <Sun v-if="escuro" :size="17" aria-hidden="true" />
     <Moon v-else :size="17" aria-hidden="true" />
-    <span>Modo escuro</span>
   </button>
 </template>
 
@@ -67,16 +66,12 @@ onUnmounted(() => temaDoSistema.removeEventListener('change', acompanharSistema)
   flex: 0 0 auto;
   min-width: 44px;
   min-height: 44px;
+  padding: 0;
   color: var(--green-ink);
   border-color: var(--line-control);
 }
 
 .button.quiet.theme-toggle[aria-pressed="true"] {
   background: var(--mint);
-}
-
-@media (max-width: 600px) {
-  .button.quiet.theme-toggle { padding: 0; }
-  .theme-toggle span { display: none; }
 }
 </style>

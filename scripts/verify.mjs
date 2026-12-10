@@ -82,14 +82,14 @@ async function verify() {
   console.log('✓ PostgreSQL impede duas reservas simultâneas')
 
   const reservationPath = `/api/reservas/${original.codigo}`
-  const reschedule = horario => request(reservationPath, { method: 'PATCH', body: { horario } })
-  const rejected = await reschedule(first)
+  const reschedule = destino => request(reservationPath, { method: 'PATCH', body: destino })
+  const rejected = await reschedule({ horario: first })
   assert.equal(rejected.status, 409, 'O horário ocupado deve impedir o reagendamento')
   assert.ok(rejected.data.message)
   const unchanged = succeeded(await request(reservationPath), 'A consulta após conflito')
   assert.equal(unchanged.horario, second)
 
-  const moved = succeeded(await reschedule(third), 'O reagendamento')
+  const moved = succeeded(await reschedule({ horario: third }), 'O reagendamento')
   assert.equal(moved.horario, third)
   for (const field of ['codigo', 'salaId', 'responsavel', 'atividade', 'data']) {
     assert.equal(moved[field], original[field], `O reagendamento deve preservar ${field}`)
@@ -101,7 +101,40 @@ async function verify() {
   assert.ok(updatedRoom.some(item => item.codigo === booked.codigo && item.horario === first))
   assert.ok(updatedRoom.some(item => item.codigo === original.codigo && item.horario === third))
   assert.ok(!updatedRoom.some(item => item.horario === second), 'O horário anterior deve ficar livre')
-  console.log('✓ Reagendamento preserva dados, informa o conflito e libera o horário anterior')
+  console.log('✓ Reagendamento de horário mantém compatibilidade e libera a vaga anterior')
+
+  const nextDay = new Date(`${date}T00:00:00Z`)
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1)
+  const targetDate = nextDay.toISOString().slice(0, 10)
+  const targetRoom = agenda.salas.find(item => item.id !== room.id)
+  assert.ok(targetRoom, 'O reagendamento deve ter outra sala disponível')
+  const targetAgendaPath = `/api/agenda?data=${targetDate}`
+  const targetAgenda = succeeded(await request(targetAgendaPath), 'A agenda de destino')
+  const takenTarget = new Set(targetAgenda.reservas.filter(item => item.salaId === targetRoom.id).map(item => item.horario))
+  const [blockedTime, targetTime] = targetAgenda.horarios.filter(h => h !== third && !takenTarget.has(h))
+  assert.ok(targetTime, 'Selecione dois horários livres no destino de teste')
+  succeeded(await request('/api/reservas', {
+    method: 'POST',
+    body: {
+      salaId: targetRoom.id, data: targetDate, horario: blockedTime,
+      responsavel: `Teste ${testId}`, atividade: 'Ocupação do destino de teste',
+    },
+  }), 'A reserva no horário de destino')
+  const destination = { salaId: targetRoom.id, data: targetDate, horario: targetTime }
+  const rejectedMove = await reschedule({ ...destination, horario: blockedTime })
+  assert.equal(rejectedMove.status, 409, 'Um destino ocupado deve rejeitar a troca de sala, data e horário')
+  assert.equal((await reschedule({ ...destination, data: '2026-02-30' })).status, 400)
+  const missingRoomId = Math.max(...agenda.salas.map(item => item.id)) + 1
+  assert.equal((await reschedule({ ...destination, salaId: missingRoomId })).status, 404)
+  assert.deepEqual(succeeded(await request(reservationPath), 'A reserva após rejeitar o destino'), moved)
+  const expected = { ...moved, ...destination }
+  assert.deepEqual(succeeded(await reschedule(destination), 'O reagendamento completo'), expected)
+  assert.deepEqual(succeeded(await request(reservationPath), 'A reserva no destino'), expected)
+  const sourceSlots = succeeded(await request(agendaPath), 'A agenda de origem após a troca').reservas
+  const destinationSlots = succeeded(await request(targetAgendaPath), 'A agenda de destino após a troca').reservas
+  assert.ok(!sourceSlots.some(item => item.salaId === room.id && item.horario === third))
+  assert.deepEqual(destinationSlots.find(item => item.codigo === original.codigo), expected)
+  console.log('✓ Troca de sala, data e horário em uma operação, com conflito sem alteração parcial')
 
   const filters = new URLSearchParams({
     capacidade: String(room.capacidade),

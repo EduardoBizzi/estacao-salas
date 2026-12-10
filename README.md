@@ -57,7 +57,9 @@ flowchart LR
 | Registrar vistoria | `POST /api/vistorias` |
 | Verificar disponibilidade da API | `GET /health` |
 
-Reagendar altera apenas o horário fixo. Sala, data e código são preservados. Se o destino estiver ocupado no momento da gravação, a API devolve HTTP `409` e a reserva permanece no horário anterior.
+Use **Reagendar reserva** para localizar a reserva pelo código e escolher uma sala, data e horário. O código, o responsável e a atividade são preservados. Se o destino estiver ocupado no momento da gravação, a API devolve HTTP `409` e a reserva permanece no local, data e horário anteriores.
+
+No `PATCH /api/reservas/{codigo}`, envie `horario` e, para alterar o local ou o dia, inclua também `salaId` e `data` no formato `AAAA-MM-DD`.
 
 ## Verificação automatizada
 

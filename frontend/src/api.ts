@@ -74,10 +74,10 @@ export const api = {
     obter<Reserva>('/reservas/' + encodeURIComponent(codigo), { signal }),
   criarReserva: (nova: Omit<Reserva, 'codigo'>) =>
     obter<Reserva>('/reservas', { method: 'POST', body: JSON.stringify(nova) }),
-  reagendar: (codigo: string, horario: string) =>
+  reagendar: (codigo: string, destino: Pick<Reserva, 'salaId' | 'data' | 'horario'>) =>
     obter<Reserva>('/reservas/' + encodeURIComponent(codigo), {
       method: 'PATCH',
-      body: JSON.stringify({ horario }),
+      body: JSON.stringify(destino),
     }),
   salas: (filtros: URLSearchParams = new URLSearchParams(), signal?: AbortSignal) =>
     obter<Sala[]>('/salas?' + filtros, { signal }),

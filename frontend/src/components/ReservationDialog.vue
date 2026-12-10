@@ -11,54 +11,71 @@ const props = defineProps<{
   salas: Sala[]
   agenda?: Agenda
   reserva?: Reserva
+  buscarParaReagendar?: boolean
   salaId?: number
   horario?: string
 }>()
 
 const emit = defineEmits<{ fechar: []; salva: [reserva: Reserva, reagendada: boolean] }>()
-const data = props.reserva?.data ?? props.dia
+const reagendando = Boolean(props.reserva || props.buscarParaReagendar)
+const reservaAtual = ref(props.reserva)
+const precisaBuscar = computed(() => reagendando && !reservaAtual.value)
+const codigo = ref('')
+const buscando = ref(false)
+const data = ref(props.reserva?.data ?? (reagendando ? '' : props.dia))
 const salaId = ref(props.reserva?.salaId ?? props.salaId ?? props.salas[0]?.id)
-const horario = ref(props.horario ?? '')
-const responsavel = ref(props.reserva?.responsavel ?? '')
-const atividade = ref(props.reserva?.atividade ?? '')
+const horario = ref(props.reserva?.horario ?? props.horario ?? '')
+const responsavel = ref('')
+const atividade = ref('')
 const salvando = ref(false)
 const carregando = ref(false)
 const erro = ref('')
 const erroHorarios = ref('')
+const campoData = ref<HTMLInputElement>()
 const seletorHorario = ref<HTMLSelectElement>()
 const ajudaHorarioId = useId()
-const agendaDaData = ref(props.agenda?.data === data ? props.agenda : undefined)
+const agendaDaData = ref<Agenda>()
 const salas = computed(() => agendaDaData.value?.salas ?? props.salas)
 const sala = computed(() => salas.value.find(item => item.id === salaId.value))
-const reservaAtual = computed(() =>
-  agendaDaData.value?.reservas.find(item => item.codigo === props.reserva?.codigo) ?? props.reserva,
+const salaAtual = computed(() => salas.value.find(item => item.id === reservaAtual.value?.salaId))
+const mesmoDiaESala = computed(() =>
+  reservaAtual.value?.data === data.value && reservaAtual.value?.salaId === salaId.value,
 )
 const opcoes = computed(() =>
   (agendaDaData.value?.horarios ?? []).map(valor => ({
     valor,
-    ocupado: agendaDaData.value?.reservas.some(item => item.salaId === salaId.value && item.horario === valor),
-    atual: reservaAtual.value?.horario === valor,
+    ocupado: agendaDaData.value?.reservas.some(item =>
+      item.salaId === salaId.value && item.horario === valor && item.codigo !== reservaAtual.value?.codigo,
+    ),
+    atual: mesmoDiaESala.value && reservaAtual.value?.horario === valor,
   })),
 )
 const horariosLivres = computed(() => opcoes.value.filter(item => !item.ocupado && !item.atual))
 const semHorarios = computed(() =>
-  Boolean(sala.value) && !carregando.value && !erroHorarios.value && horariosLivres.value.length === 0,
+  Boolean(agendaDaData.value && sala.value) && !carregando.value &&
+  !erroHorarios.value && horariosLivres.value.length === 0,
 )
 const podeRegistrar = computed(() =>
-  !salvando.value && !carregando.value && !erroHorarios.value && Boolean(sala.value) &&
+  !salvando.value && !carregando.value && !erroHorarios.value && Boolean(data.value && sala.value) &&
   horariosLivres.value.some(item => item.valor === horario.value),
 )
 
 let controller: AbortController | undefined
+let buscaController: AbortController | undefined
 
-async function carregarHorarios() {
+async function carregarHorarios(usarAgendaAberta = false) {
   controller?.abort()
-  carregando.value = true
+  const dataDestino = data.value
   erroHorarios.value = ''
+  agendaDaData.value = usarAgendaAberta && props.agenda?.data === dataDestino ? props.agenda : undefined
+  carregando.value = Boolean(dataDestino && !agendaDaData.value)
+  if (!carregando.value) return
+
   const pedido = new AbortController()
   controller = pedido
   try {
-    agendaDaData.value = await api.agenda(data, pedido.signal)
+    const agenda = await api.agenda(dataDestino, pedido.signal)
+    if (!pedido.signal.aborted) agendaDaData.value = agenda
   } catch (error) {
     if (!pedido.signal.aborted) erroHorarios.value = mensagemErro(error, 'Não foi possível carregar os horários.')
   } finally {
@@ -67,17 +84,47 @@ async function carregarHorarios() {
 }
 
 watch(() => props.agenda, (agenda) => {
-  if (agenda?.data === data) agendaDaData.value = agenda
+  if (agenda?.data === data.value && !agendaDaData.value && !salvando.value) void carregarHorarios(true)
 })
 
-if (!agendaDaData.value) void carregarHorarios()
+watch(data, () => {
+  erro.value = ''
+  void carregarHorarios(true)
+}, { immediate: true })
 
-watch(salaId, () => { horario.value = '' })
+watch(salaId, () => {
+  if (!reagendando) horario.value = ''
+  erro.value = ''
+})
 watch(horario, () => { erro.value = '' }, { flush: 'sync' })
+
+async function buscarReserva() {
+  const valor = codigo.value.trim().toUpperCase()
+  if (!valor || buscando.value) return
+
+  const pedido = new AbortController()
+  buscaController = pedido
+  buscando.value = true
+  erro.value = ''
+  try {
+    const reserva = await api.reserva(valor, pedido.signal)
+    if (pedido.signal.aborted) return
+    reservaAtual.value = reserva
+    data.value = reserva.data
+    salaId.value = reserva.salaId
+    horario.value = reserva.horario
+    await nextTick()
+    campoData.value?.focus()
+  } catch (error) {
+    if (!pedido.signal.aborted) erro.value = mensagemErro(error, 'Não foi possível buscar a reserva. Tente novamente.')
+  } finally {
+    if (!pedido.signal.aborted) buscando.value = false
+  }
+}
 
 async function registrar() {
   if (!salaId.value || !podeRegistrar.value) return
-  if (!props.reserva && (!responsavel.value.trim() || !atividade.value.trim())) {
+  if (!reagendando && (!responsavel.value.trim() || !atividade.value.trim())) {
     erro.value = 'Preencha o responsável e a atividade.'
     return
   }
@@ -85,13 +132,14 @@ async function registrar() {
   erro.value = ''
   let conflito = false
   try {
-    const resultado = props.reserva
-      ? await api.reagendar(props.reserva.codigo, horario.value)
+    const destino = { salaId: salaId.value, data: data.value, horario: horario.value }
+    const resultado = reservaAtual.value
+      ? await api.reagendar(reservaAtual.value.codigo, destino)
       : await api.criarReserva({
-          salaId: salaId.value, data, horario: horario.value,
+          ...destino,
           responsavel: responsavel.value.trim(), atividade: atividade.value.trim(),
         })
-    emit('salva', resultado, Boolean(props.reserva))
+    emit('salva', resultado, reagendando)
   } catch (error) {
     conflito = error instanceof ErroApi && error.status === 409
     if (conflito) horario.value = ''
@@ -110,71 +158,114 @@ function fechar() {
   emit('fechar')
 }
 
-onBeforeUnmount(() => controller?.abort())
+onBeforeUnmount(() => {
+  controller?.abort()
+  buscaController?.abort()
+})
 </script>
 
 <template>
   <ModalPanel
     v-slot="{ fechar: fecharPainel }"
-    :titulo="reserva ? 'Reserva ' + reserva.codigo : 'Nova reserva'"
-    :descricao="reserva ? 'Escolha um novo horário para esta reserva.' : 'Selecione a sala e preencha os dados do atendimento.'"
+    :titulo="reservaAtual ? 'Reagendar ' + reservaAtual.codigo : reagendando ? 'Reagendar reserva' : 'Nova reserva'"
+    :descricao="reservaAtual ? 'Altere a sala, a data ou o horário da reserva.' : undefined"
     :salvando="salvando"
     @fechar="fechar"
   >
-    <form class="dialog-form" @submit.prevent="registrar">
+    <form v-if="precisaBuscar" class="dialog-form" @submit.prevent="buscarReserva">
+      <label class="field">
+        <span>Código da reserva</span>
+        <input
+          v-model="codigo"
+          placeholder="RES-104"
+          maxlength="24"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          :disabled="buscando"
+          :aria-invalid="Boolean(erro)"
+          required
+          autofocus
+          @input="erro = ''"
+        />
+      </label>
+      <p v-if="erro" class="form-error" role="alert"><AlertCircle :size="17" aria-hidden="true" /> {{ erro }}</p>
+      <div class="dialog-actions">
+        <button class="button quiet" type="button" @click="fecharPainel">Cancelar</button>
+        <button class="button primary" type="submit" :disabled="buscando || !codigo.trim()">
+          {{ buscando ? 'Buscando…' : 'Buscar reserva' }}
+        </button>
+      </div>
+    </form>
+
+    <form v-else class="dialog-form" @submit.prevent="registrar">
       <div v-if="reservaAtual" class="reservation-summary">
         <strong>{{ reservaAtual.atividade }}</strong>
         <p>Responsável: {{ reservaAtual.responsavel }}</p>
         <ul>
-          <li><DoorOpen :size="15" aria-hidden="true" /> {{ sala?.nome ?? 'Sala ' + reservaAtual.salaId }}</li>
-          <li><CalendarDays :size="15" aria-hidden="true" /> {{ formatarDia(data, { day: 'numeric', month: 'long' }) }}</li>
+          <li><DoorOpen :size="15" aria-hidden="true" /> {{ salaAtual?.nome ?? 'Sala ' + reservaAtual.salaId }}</li>
+          <li><CalendarDays :size="15" aria-hidden="true" /> {{ formatarDia(reservaAtual.data, { dateStyle: 'short' }) }}</li>
           <li><Clock3 :size="15" aria-hidden="true" /> Horário atual: {{ reservaAtual.horario }}</li>
         </ul>
       </div>
-      <template v-else>
-        <p class="date-note"><CalendarDays :size="17" aria-hidden="true" /> {{ formatarDia(data, { weekday: 'long', day: 'numeric', month: 'long' }) }}</p>
+      <p v-else class="date-note">
+        <CalendarDays :size="17" aria-hidden="true" /> {{ formatarDia(data, { weekday: 'long', day: 'numeric', month: 'long' }) }}
+      </p>
+      <div :class="{ 'form-pair': reagendando }">
+        <label v-if="reagendando" class="field">
+          <span>Data de destino</span>
+          <input
+            ref="campoData"
+            v-model="data"
+            type="date"
+            min="0001-01-01"
+            max="9999-12-31"
+            :disabled="salvando"
+            required
+            autofocus
+          />
+        </label>
         <label class="field">
-          <span>Sala</span>
+          <span>{{ reagendando ? 'Sala de destino' : 'Sala' }}</span>
           <select v-model.number="salaId" :disabled="salvando" required>
             <option v-for="item in salas" :key="item.id" :value="item.id">{{ item.nome }} · {{ item.capacidade }} lugares</option>
           </select>
         </label>
-        <div class="form-pair">
-          <label class="field">
-            <span>Responsável</span>
-            <input v-model="responsavel" maxlength="100" :disabled="salvando" required autofocus />
-          </label>
-          <label class="field">
-            <span>Atividade</span>
-            <input v-model="atividade" maxlength="140" :disabled="salvando" required />
-          </label>
-        </div>
-      </template>
+      </div>
+      <div v-if="!reagendando" class="form-pair">
+        <label class="field">
+          <span>Responsável</span>
+          <input v-model="responsavel" maxlength="100" :disabled="salvando" required autofocus />
+        </label>
+        <label class="field">
+          <span>Atividade</span>
+          <input v-model="atividade" maxlength="140" :disabled="salvando" required />
+        </label>
+      </div>
 
       <label class="field">
-        <span>{{ reserva ? 'Novo horário' : 'Horário' }}</span>
+        <span>{{ reagendando ? 'Horário de destino' : 'Horário' }}</span>
         <select
           ref="seletorHorario"
           v-model="horario"
-          :disabled="carregando || salvando || Boolean(erroHorarios) || semHorarios"
-          :autofocus="Boolean(reserva)"
+          :disabled="!data || carregando || salvando || Boolean(erroHorarios) || semHorarios"
           :aria-describedby="semHorarios ? ajudaHorarioId : undefined"
           required
         >
-          <option value="" disabled>{{ carregando ? 'Carregando horários…' : semHorarios ? 'Agenda lotada' : 'Selecione um horário' }}</option>
+          <option value="" disabled>{{ carregando ? 'Carregando horários…' : 'Selecione um horário' }}</option>
           <option v-for="item in opcoes" :key="item.valor" :disabled="Boolean(item.ocupado) || item.atual" :value="item.valor">
             {{ item.valor }}{{ item.atual ? ' · atual' : item.ocupado ? ' · ocupado' : '' }}
           </option>
         </select>
       </label>
       <p v-if="semHorarios" :id="ajudaHorarioId" class="availability-note" role="status">
-        {{ reserva ? 'Todos os outros horários desta sala estão ocupados.' : 'Sem horários livres. Escolha outra sala ou volte à agenda e altere a data.' }}
+        {{ reagendando ? 'Nenhuma opção de horário nesta sala e data. Escolha outro dia ou sala.' : 'Sem horários livres. Escolha outra sala ou volte à agenda e altere a data.' }}
       </p>
 
       <p v-if="erro" class="form-error" role="alert"><AlertCircle :size="17" aria-hidden="true" /> {{ erro }}</p>
       <div v-if="erroHorarios" class="form-error" role="alert">
         <span>{{ erroHorarios }}</span>
-        <button class="button quiet" type="button" @click="carregarHorarios">Tentar novamente</button>
+        <button class="button quiet" type="button" @click="carregarHorarios()">Tentar novamente</button>
       </div>
       <div class="dialog-actions">
         <button class="button quiet" type="button" :disabled="salvando" @click="fecharPainel">Cancelar</button>
@@ -183,7 +274,7 @@ onBeforeUnmount(() => controller?.abort())
           type="submit"
           :disabled="!podeRegistrar"
         >
-          {{ salvando ? 'Salvando…' : reserva ? 'Confirmar reagendamento' : 'Registrar reserva' }}
+          {{ salvando ? 'Salvando…' : reagendando ? 'Confirmar reagendamento' : 'Registrar reserva' }}
           <ArrowRight v-if="!salvando" :size="16" aria-hidden="true" />
         </button>
       </div>

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  CalendarDays, CheckCircle2, ChevronRight,
+  CalendarClock, CalendarDays, CheckCircle2, ChevronRight,
   ClipboardCheck, DoorOpen, Plus, Search, X,
 } from '@lucide/vue'
 import { api, mensagemErro } from './api'
 import type { Agenda, Reserva, Sala } from './api'
-import { hojeEmSaoPaulo } from './datas'
+import { formatarDia, hojeEmSaoPaulo } from './datas'
 import AgendaView from './components/AgendaView.vue'
 import RoomsView from './components/RoomsView.vue'
 import InspectionsView from './components/InspectionsView.vue'
@@ -20,7 +20,7 @@ const areas = [
 ] as const
 
 type Area = typeof areas[number]['id']
-type ModalReserva = { reserva?: Reserva; salaId?: number; horario?: string }
+type ModalReserva = { reserva?: Reserva; salaId?: number; horario?: string; buscarParaReagendar?: boolean }
 
 function areaAtual(): Area {
   return areas.find(({ id }) => '#' + id === location.hash)?.id ?? 'agenda'
@@ -70,7 +70,8 @@ async function carregarAgenda() {
   carregando.value = true
   erroAgenda.value = ''
   try {
-    agenda.value = await api.agenda(dia.value, controller.signal)
+    const resultado = await api.agenda(dia.value, controller.signal)
+    if (!controller.signal.aborted) agenda.value = resultado
   } catch (error) {
     if (!controller.signal.aborted) {
       erroAgenda.value = mensagemErro(error, 'Não foi possível carregar a agenda.')
@@ -96,7 +97,7 @@ async function buscarReserva() {
   buscaController = controller
   try {
     const reserva = await api.reserva(valor, controller.signal)
-    if (!controller.signal.aborted) modal.value = { reserva }
+    if (!controller.signal.aborted && !modal.value) modal.value = { reserva }
   } catch (error) {
     if (!controller.signal.aborted) {
       erroBusca.value = mensagemErro(error, 'Não foi possível buscar a reserva. Tente novamente.')
@@ -123,9 +124,24 @@ function notificar(texto: string) {
 
 function reservaSalva(reserva: Reserva, reagendada: boolean) {
   modal.value = undefined
-  const mensagem = reagendada ? 'reagendada' : 'registrada'
-  notificar('Reserva ' + reserva.codigo + ' ' + mensagem + ' para ' + reserva.horario + '.')
-  if (reserva.data === dia.value) void carregarAgenda()
+  if (!reagendada) {
+    notificar('Reserva ' + reserva.codigo + ' registrada para ' + reserva.horario + '.')
+    if (reserva.data === dia.value) void carregarAgenda()
+    return
+  }
+
+  const sala = salas.value.find(item => item.id === reserva.salaId)?.nome ?? 'Sala ' + reserva.salaId
+  const data = formatarDia(reserva.data, { dateStyle: 'short' })
+  notificar(`Reserva ${reserva.codigo} reagendada para ${sala} em ${data} às ${reserva.horario}.`)
+
+  if (area.value === 'agenda') {
+    if (salaDaAgenda.value) salaDaAgenda.value = reserva.salaId
+    if (reserva.data !== dia.value) {
+      dia.value = reserva.data
+      return
+    }
+  }
+  void carregarAgenda()
 }
 
 function verAgenda(salaId: number) {
@@ -215,14 +231,23 @@ onUnmounted(() => {
       <template v-if="area === 'agenda'">
         <div class="page-heading">
           <h1>Agenda de salas</h1>
-          <button
-            type="button"
-            class="button primary"
-            :disabled="!salas.length"
-            @click="modal = { salaId: salaDaAgenda || undefined }"
-          >
-            <Plus :size="18" aria-hidden="true" /> Nova reserva
-          </button>
+          <div class="agenda-actions">
+            <button
+              type="button"
+              class="button quiet"
+              @click="modal = { buscarParaReagendar: true }"
+            >
+              <CalendarClock :size="18" aria-hidden="true" /> Reagendar reserva
+            </button>
+            <button
+              type="button"
+              class="button primary"
+              :disabled="!salas.length"
+              @click="modal = { salaId: salaDaAgenda || undefined }"
+            >
+              <Plus :size="18" aria-hidden="true" /> Nova reserva
+            </button>
+          </div>
         </div>
         <AgendaView
           v-model:dia="dia"
@@ -284,6 +309,12 @@ onUnmounted(() => {
 }
 
 .lookup-field { min-height: 44px; }
+
+.agenda-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 @media (max-width: 530px) {
   .topbar-actions { gap: 8px; }

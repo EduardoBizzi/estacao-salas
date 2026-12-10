@@ -77,7 +77,7 @@ public static class Reservas
         return Results.Created($"/api/reservas/{reserva.Codigo}", Representar(reserva));
     }
 
-    public static async Task<IResult> ReagendarAsync(string codigo, NovoHorario pedido, AgendaDb db,
+    public static async Task<IResult> ReagendarAsync(string codigo, Reagendamento pedido, AgendaDb db,
         CancellationToken cancelamento)
     {
         if (!LerHorario(pedido.Horario, out var horario))
@@ -87,6 +87,16 @@ public static class Reservas
         if (reserva is null)
             return NaoEncontrada();
 
+        var data = reserva.Data;
+        if (pedido.Data is not null && !LerData(pedido.Data, out data))
+            return Results.BadRequest(new { message = "Informe a data no formato AAAA-MM-DD." });
+
+        var salaId = pedido.SalaId ?? reserva.SalaId;
+        if (salaId != reserva.SalaId && !await db.Salas.AnyAsync(sala => sala.Id == salaId, cancelamento))
+            return Results.NotFound(new { message = "Sala não encontrada." });
+
+        reserva.SalaId = salaId;
+        reserva.Data = data;
         reserva.Horario = horario;
         try
         {
@@ -135,4 +145,4 @@ public static class Reservas
 }
 
 public sealed record NovaReserva(int SalaId, string? Responsavel, string? Atividade, string? Data, string? Horario);
-public sealed record NovoHorario(string? Horario);
+public sealed record Reagendamento(string? Horario, int? SalaId, string? Data);

@@ -42,10 +42,10 @@ public sealed class Sala
 public sealed class Reserva
 {
     public required string Codigo { get; init; }
-    public int SalaId { get; init; }
+    public int SalaId { get; set; }
     public required string Responsavel { get; init; }
     public required string Atividade { get; init; }
-    public DateOnly Data { get; init; }
+    public DateOnly Data { get; set; }
     public TimeOnly Horario { get; set; }
     public uint Versao { get; private set; }
 }

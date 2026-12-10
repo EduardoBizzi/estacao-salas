@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { AlertCircle, ArrowRight, CalendarDays, Clock3, DoorOpen } from '@lucide/vue'
 import { api, ErroApi, mensagemErro } from '../api'
 import type { Agenda, Reserva, Sala } from '../api'
@@ -25,19 +25,28 @@ const salvando = ref(false)
 const carregando = ref(false)
 const erro = ref('')
 const erroHorarios = ref('')
+const seletorHorario = ref<HTMLSelectElement>()
+const ajudaHorarioId = useId()
 const agendaDaData = ref(props.agenda?.data === data ? props.agenda : undefined)
 const salas = computed(() => agendaDaData.value?.salas ?? props.salas)
 const sala = computed(() => salas.value.find(item => item.id === salaId.value))
+const reservaAtual = computed(() =>
+  agendaDaData.value?.reservas.find(item => item.codigo === props.reserva?.codigo) ?? props.reserva,
+)
 const opcoes = computed(() =>
   (agendaDaData.value?.horarios ?? []).map(valor => ({
     valor,
     ocupado: agendaDaData.value?.reservas.some(item => item.salaId === salaId.value && item.horario === valor),
-    atual: props.reserva?.horario === valor,
+    atual: reservaAtual.value?.horario === valor,
   })),
+)
+const horariosLivres = computed(() => opcoes.value.filter(item => !item.ocupado && !item.atual))
+const semHorarios = computed(() =>
+  Boolean(sala.value) && !carregando.value && !erroHorarios.value && horariosLivres.value.length === 0,
 )
 const podeRegistrar = computed(() =>
   !salvando.value && !carregando.value && !erroHorarios.value && Boolean(sala.value) &&
-  opcoes.value.some(item => item.valor === horario.value && !item.ocupado && !item.atual),
+  horariosLivres.value.some(item => item.valor === horario.value),
 )
 
 let controller: AbortController | undefined
@@ -64,7 +73,7 @@ watch(() => props.agenda, (agenda) => {
 if (!agendaDaData.value) void carregarHorarios()
 
 watch(salaId, () => { horario.value = '' })
-watch(horario, () => { erro.value = '' })
+watch(horario, () => { erro.value = '' }, { flush: 'sync' })
 
 async function registrar() {
   if (!salaId.value || !podeRegistrar.value) return
@@ -74,6 +83,7 @@ async function registrar() {
   }
   salvando.value = true
   erro.value = ''
+  let conflito = false
   try {
     const resultado = props.reserva
       ? await api.reagendar(props.reserva.codigo, horario.value)
@@ -83,10 +93,16 @@ async function registrar() {
         })
     emit('salva', resultado, Boolean(props.reserva))
   } catch (error) {
+    conflito = error instanceof ErroApi && error.status === 409
+    if (conflito) horario.value = ''
     erro.value = mensagemErro(error, 'Não foi possível salvar a reserva. Tente novamente.')
-    if (error instanceof ErroApi && error.status === 409) void carregarHorarios()
+    if (conflito) await carregarHorarios()
   } finally {
     salvando.value = false
+    if (conflito) {
+      await nextTick()
+      if (seletorHorario.value && !seletorHorario.value.disabled) seletorHorario.value.focus()
+    }
   }
 }
 
@@ -106,13 +122,13 @@ onBeforeUnmount(() => controller?.abort())
     @fechar="fechar"
   >
     <form class="dialog-form" @submit.prevent="registrar">
-      <div v-if="reserva" class="reservation-summary">
-        <strong>{{ reserva.atividade }}</strong>
-        <p>Responsável: {{ reserva.responsavel }}</p>
+      <div v-if="reservaAtual" class="reservation-summary">
+        <strong>{{ reservaAtual.atividade }}</strong>
+        <p>Responsável: {{ reservaAtual.responsavel }}</p>
         <ul>
-          <li><DoorOpen :size="15" aria-hidden="true" /> {{ sala?.nome ?? 'Sala ' + reserva.salaId }}</li>
+          <li><DoorOpen :size="15" aria-hidden="true" /> {{ sala?.nome ?? 'Sala ' + reservaAtual.salaId }}</li>
           <li><CalendarDays :size="15" aria-hidden="true" /> {{ formatarDia(data, { day: 'numeric', month: 'long' }) }}</li>
-          <li><Clock3 :size="15" aria-hidden="true" /> Horário atual: {{ reserva.horario }}</li>
+          <li><Clock3 :size="15" aria-hidden="true" /> Horário atual: {{ reservaAtual.horario }}</li>
         </ul>
       </div>
       <template v-else>
@@ -130,20 +146,30 @@ onBeforeUnmount(() => controller?.abort())
           </label>
           <label class="field">
             <span>Atividade</span>
-            <input v-model="atividade" maxlength="120" :disabled="salvando" required />
+            <input v-model="atividade" maxlength="140" :disabled="salvando" required />
           </label>
         </div>
       </template>
 
       <label class="field">
         <span>{{ reserva ? 'Novo horário' : 'Horário' }}</span>
-        <select v-model="horario" :disabled="carregando || salvando || Boolean(erroHorarios)" :autofocus="Boolean(reserva)" required>
-          <option value="" disabled>{{ carregando ? 'Carregando horários…' : 'Selecione um horário' }}</option>
+        <select
+          ref="seletorHorario"
+          v-model="horario"
+          :disabled="carregando || salvando || Boolean(erroHorarios) || semHorarios"
+          :autofocus="Boolean(reserva)"
+          :aria-describedby="semHorarios ? ajudaHorarioId : undefined"
+          required
+        >
+          <option value="" disabled>{{ carregando ? 'Carregando horários…' : semHorarios ? 'Agenda lotada' : 'Selecione um horário' }}</option>
           <option v-for="item in opcoes" :key="item.valor" :disabled="Boolean(item.ocupado) || item.atual" :value="item.valor">
             {{ item.valor }}{{ item.atual ? ' · atual' : item.ocupado ? ' · ocupado' : '' }}
           </option>
         </select>
       </label>
+      <p v-if="semHorarios" :id="ajudaHorarioId" class="availability-note" role="status">
+        {{ reserva ? 'Todos os outros horários desta sala estão ocupados.' : 'Sem horários livres. Escolha outra sala ou volte à agenda e altere a data.' }}
+      </p>
 
       <p v-if="erro" class="form-error" role="alert"><AlertCircle :size="17" aria-hidden="true" /> {{ erro }}</p>
       <div v-if="erroHorarios" class="form-error" role="alert">
@@ -164,3 +190,7 @@ onBeforeUnmount(() => controller?.abort())
     </form>
   </ModalPanel>
 </template>
+
+<style scoped>
+.availability-note { color: var(--muted); font-size: 13px; line-height: 1.4; }
+</style>

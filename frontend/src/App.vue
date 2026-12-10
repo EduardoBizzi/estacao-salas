@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  Building2, CalendarDays, CheckCircle2, ChevronRight,
+  CalendarDays, CheckCircle2, ChevronRight,
   ClipboardCheck, DoorOpen, Plus, Search, X,
 } from '@lucide/vue'
 import { api, mensagemErro } from './api'
@@ -11,6 +11,7 @@ import AgendaView from './components/AgendaView.vue'
 import RoomsView from './components/RoomsView.vue'
 import InspectionsView from './components/InspectionsView.vue'
 import ReservationDialog from './components/ReservationDialog.vue'
+import ThemeToggle from './components/ThemeToggle.vue'
 
 const areas = [
   { id: 'agenda', label: 'Agenda', icon: CalendarDays },
@@ -57,7 +58,10 @@ function abrirArea(destino: Area) {
   }
 }
 
-watch(area, () => window.scrollTo({ top: 0 }))
+watch(area, () => {
+  window.scrollTo({ top: 0 })
+  conteudo.value?.focus({ preventScroll: true })
+}, { flush: 'post' })
 
 async function carregarAgenda() {
   agendaController?.abort()
@@ -153,7 +157,7 @@ onUnmounted(() => {
   <a class="skip-link" href="#conteudo" @click.prevent="conteudo?.focus()">Ir para o conteúdo</a>
   <aside class="sidebar">
     <a class="brand" href="#agenda">
-      <span class="brand-mark"><Building2 :size="23" :stroke-width="2.1" aria-hidden="true" /></span>
+      <img class="brand-mark" src="/estacao-salas.png" width="40" height="40" alt="" />
       <span>Estação<span class="brand-accent"> Salas</span></span>
     </a>
     <nav class="navigation" aria-label="Navegação principal">
@@ -176,39 +180,47 @@ onUnmounted(() => {
       <div class="breadcrumb" aria-label="Localização na aplicação">
         <span>Recepção</span><ChevronRight :size="14" aria-hidden="true" /><strong>{{ nomeArea }}</strong>
       </div>
-      <form class="lookup" role="search" aria-label="Buscar reserva por código" @submit.prevent="buscarReserva">
-        <label class="visually-hidden" for="busca-codigo">Código da reserva</label>
-        <div class="lookup-field">
-          <Search :size="17" aria-hidden="true" />
-          <input
-            id="busca-codigo"
-            ref="campoBusca"
-            v-model="codigo"
-            placeholder="Buscar código da reserva"
-            maxlength="24"
-            autocomplete="off"
-            spellcheck="false"
-            :aria-invalid="Boolean(erroBusca)"
-            :aria-describedby="erroBusca ? 'erro-busca' : undefined"
-            required
-          />
-          <kbd v-if="!codigo">/</kbd>
-          <button v-else type="submit" class="lookup-submit" :disabled="buscando">
-            {{ buscando ? 'Buscando…' : 'Buscar' }}
-          </button>
-        </div>
-        <p v-if="erroBusca" id="erro-busca" class="lookup-error" role="alert">{{ erroBusca }}</p>
-      </form>
+      <div class="topbar-actions">
+        <form class="lookup" role="search" aria-label="Buscar reserva por código" @submit.prevent="buscarReserva">
+          <label class="visually-hidden" for="busca-codigo">Código da reserva</label>
+          <div class="lookup-field">
+            <Search :size="17" aria-hidden="true" />
+            <input
+              id="busca-codigo"
+              ref="campoBusca"
+              v-model="codigo"
+              type="search"
+              placeholder="Código da reserva"
+              maxlength="24"
+              autocomplete="off"
+              autocapitalize="characters"
+              enterkeyhint="search"
+              spellcheck="false"
+              :aria-invalid="Boolean(erroBusca)"
+              :aria-describedby="erroBusca ? 'erro-busca' : undefined"
+              required
+            />
+            <kbd v-if="!codigo" aria-hidden="true">/</kbd>
+            <button v-else type="submit" class="lookup-submit" :disabled="buscando">
+              {{ buscando ? 'Buscando…' : 'Buscar' }}
+            </button>
+          </div>
+          <p v-if="erroBusca" id="erro-busca" class="lookup-error" role="alert">{{ erroBusca }}</p>
+        </form>
+        <ThemeToggle />
+      </div>
     </header>
 
     <main id="conteudo" ref="conteudo" class="content" tabindex="-1">
       <template v-if="area === 'agenda'">
         <div class="page-heading">
-          <div>
-            <h1>Agenda de salas</h1>
-            <p>Consulte a ocupação e gerencie as reservas.</p>
-          </div>
-          <button type="button" class="button primary" :disabled="!salas.length" @click="modal = {}">
+          <h1>Agenda de salas</h1>
+          <button
+            type="button"
+            class="button primary"
+            :disabled="!salas.length"
+            @click="modal = { salaId: salaDaAgenda || undefined }"
+          >
             <Plus :size="18" aria-hidden="true" /> Nova reserva
           </button>
         </div>
@@ -253,3 +265,29 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.brand-mark {
+  flex: none;
+  object-fit: contain;
+  background: transparent;
+  box-shadow: none;
+}
+
+.topbar-actions {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  gap: 10px;
+}
+
+.lookup-field { min-height: 44px; }
+
+@media (max-width: 530px) {
+  .topbar-actions { gap: 8px; }
+  .topbar-actions .lookup { flex: 1; min-width: 0; }
+  .lookup-field kbd { display: none; }
+}
+</style>

@@ -2,10 +2,11 @@
 import { computed } from 'vue'
 import {
   AlertCircle, CalendarDays, ChevronLeft, ChevronRight, Clock3,
-  DoorOpen, Plus, UsersRound,
+  DoorOpen, UsersRound,
 } from '@lucide/vue'
 import type { Agenda, Reserva } from '../api'
 import { formatarDia, hojeEmSaoPaulo, inicioDaSemana, somarDias } from '../datas'
+import AgendaSlot from './AgendaSlot.vue'
 
 const props = defineProps<{
   agenda?: Agenda
@@ -24,7 +25,7 @@ const emit = defineEmits<{
 const hoje = hojeEmSaoPaulo()
 const formatoCompleto = { weekday: 'long', day: 'numeric', month: 'long' } as const
 const agendaDoDia = computed(() => props.agenda?.data === dia.value ? props.agenda : undefined)
-const salas = computed(() => agendaDoDia.value?.salas ?? [])
+const salas = computed(() => props.agenda?.salas ?? [])
 const horarios = computed(() => agendaDoDia.value?.horarios ?? [])
 const reservas = computed(() => agendaDoDia.value?.reservas ?? [])
 const salasVisiveis = computed(() => salaId.value === 0 ? salas.value : salas.value.filter(sala => sala.id === salaId.value))
@@ -100,6 +101,7 @@ function reservaDoHorario(id: number, horario: string) {
         :class="{ selected: item.data === dia, today: item.data === hoje }"
         :aria-label="formatarDia(item.data, formatoCompleto)"
         :aria-pressed="item.data === dia"
+        :aria-current="item.data === hoje ? 'date' : undefined"
         @click="dia = item.data"
       >
         <span>{{ item.semana }}</span>
@@ -130,46 +132,86 @@ function reservaDoHorario(id: number, horario: string) {
       <span class="spinner" aria-hidden="true"></span> Carregando horários…
     </div>
     <p v-else-if="salasVisiveis.length === 0" class="state">Nenhuma sala para o filtro selecionado.</p>
-    <div v-else class="schedule-scroll" role="region" aria-label="Horários da agenda" tabindex="0" :aria-busy="carregando">
-      <table class="schedule">
-        <caption class="visually-hidden">Horários para {{ formatarDia(dia, formatoCompleto) }}</caption>
-        <thead>
-          <tr>
-            <th scope="col" class="time-heading">Horário</th>
-            <th v-for="sala in salasVisiveis" :key="sala.id" scope="col">
-              <span class="schedule-room">{{ sala.nome }}</span>
-              <span class="capacity"><UsersRound :size="13" aria-hidden="true" /> {{ sala.capacidade }} lugares</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="horario in horarios" :key="horario">
-            <th scope="row">{{ horario }}</th>
-            <td v-for="sala in salasVisiveis" :key="sala.id">
-              <template v-if="reservaDoHorario(sala.id, horario)">
-                <button
-                  type="button"
-                  class="slot booked"
-                  :title="'Abrir reserva ' + reservaDoHorario(sala.id, horario)!.codigo"
-                  @click="emit('abrir', reservaDoHorario(sala.id, horario)!)"
-                >
-                  <strong>{{ reservaDoHorario(sala.id, horario)!.atividade }}</strong>
-                  <span>{{ reservaDoHorario(sala.id, horario)!.responsavel }}</span>
-                </button>
-              </template>
-              <button
-                v-else
-                type="button"
-                class="slot available"
-                :aria-label="'Reservar ' + sala.nome + ' às ' + horario"
-                @click="emit('criar', sala.id, horario)"
-              >
-                <Plus :size="15" aria-hidden="true" /> Livre
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <template v-else>
+      <div class="schedule-scroll" role="region" aria-label="Horários da agenda" tabindex="0" :aria-busy="carregando">
+        <table class="schedule">
+          <caption class="visually-hidden">Horários para {{ formatarDia(dia, formatoCompleto) }}</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="time-heading">Horário</th>
+              <th v-for="sala in salasVisiveis" :key="sala.id" scope="col">
+                <span class="schedule-room">{{ sala.nome }}</span>
+                <span class="capacity"><UsersRound :size="13" aria-hidden="true" /> {{ sala.capacidade }} lugares</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="horario in horarios" :key="horario">
+              <th scope="row">{{ horario }}</th>
+              <td v-for="sala in salasVisiveis" :key="sala.id">
+                <AgendaSlot
+                  :sala="sala"
+                  :horario="horario"
+                  :reserva="reservaDoHorario(sala.id, horario)"
+                  @criar="(id, hora) => emit('criar', id, hora)"
+                  @abrir="emit('abrir', $event)"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="schedule-cards" :aria-busy="carregando">
+        <section v-for="sala in salasVisiveis" :key="sala.id" class="schedule-card" :aria-labelledby="'agenda-sala-' + sala.id">
+          <header>
+            <h3 :id="'agenda-sala-' + sala.id">{{ sala.nome }}</h3>
+            <span class="capacity"><UsersRound :size="14" aria-hidden="true" /> {{ sala.capacidade }} lugares</span>
+          </header>
+          <ul class="schedule-slots" role="list">
+            <li v-for="horario in horarios" :key="horario">
+              <AgendaSlot
+                :sala="sala"
+                :horario="horario"
+                :reserva="reservaDoHorario(sala.id, horario)"
+                compacto
+                @criar="(id, hora) => emit('criar', id, hora)"
+                @abrir="emit('abrir', $event)"
+              />
+            </li>
+          </ul>
+        </section>
+      </div>
+    </template>
   </section>
 </template>
+
+<style scoped>
+.schedule-cards { display: none; }
+
+@media (max-width: 720px) {
+  .schedule-scroll { display: none; }
+  .schedule-cards { display: grid; }
+  .schedule-card { padding: 12px; border-top: 1px solid var(--line); }
+  .schedule-card header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-bottom: 8px; }
+  .schedule-card h3 { font-size: 14px; line-height: 1.4; }
+  .schedule-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .schedule-slots .slot { height: 100%; min-height: 50px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 6px 8px; }
+  .schedule-slots .slot :deep(time) { font-size: 12px; font-weight: 740; font-variant-numeric: tabular-nums; }
+  .schedule-slots .slot.booked :deep(strong) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 530px) {
+  .stat-icon { display: none; }
+  .filter-room select { max-width: 168px; }
+}
+
+@media (max-width: 350px) {
+  .schedule-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>

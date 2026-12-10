@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   AlertCircle, CalendarDays, ChevronLeft, ChevronRight, Clock3,
   DoorOpen, UsersRound,
 } from '@lucide/vue'
 import type { Agenda, Reserva } from '../api'
-import { formatarDia, hojeEmSaoPaulo, inicioDaSemana, somarDias } from '../datas'
+import { formatarDia, formatarSemana, hojeEmSaoPaulo, inicioDaSemana, somarDias } from '../datas'
 import AgendaSlot from './AgendaSlot.vue'
 
 const props = defineProps<{
@@ -22,7 +22,9 @@ const emit = defineEmits<{
   abrir: [reserva: Reserva]
 }>()
 
-const hoje = hojeEmSaoPaulo()
+const hoje = ref(hojeEmSaoPaulo())
+const faixaDias = ref<HTMLDivElement>()
+let timerHoje: number
 const formatoCompleto = { weekday: 'long', day: 'numeric', month: 'long' } as const
 const agendaDoDia = computed(() => props.agenda?.data === dia.value ? props.agenda : undefined)
 const salas = computed(() => props.agenda?.salas ?? [])
@@ -44,9 +46,11 @@ const indicadores = computed(() => [
   },
 ])
 
+const primeiroDiaDaSemana = computed(() => inicioDaSemana(dia.value))
+const periodoDaSemana = computed(() => formatarSemana(primeiroDiaDaSemana.value))
 const semana = computed(() =>
   Array.from({ length: 7 }, (_, index) => {
-    const data = somarDias(inicioDaSemana(dia.value), index)
+    const data = somarDias(primeiroDiaDaSemana.value, index)
     return {
       data,
       dia: Number(data.slice(-2)),
@@ -54,6 +58,23 @@ const semana = computed(() =>
     }
   }),
 )
+
+function atualizarHoje() {
+  hoje.value = hojeEmSaoPaulo()
+}
+
+async function voltarParaHoje() {
+  atualizarHoje()
+  dia.value = hoje.value
+  await nextTick()
+  faixaDias.value?.querySelector<HTMLButtonElement>('[aria-current="date"]')?.focus({ preventScroll: true })
+}
+
+onMounted(() => {
+  timerHoje = window.setInterval(atualizarHoje, 60_000)
+})
+
+onUnmounted(() => window.clearInterval(timerHoje))
 
 function reservaDoHorario(id: number, horario: string) {
   return reservasPorHorario.value.get(id + ':' + horario)
@@ -75,25 +96,37 @@ function reservaDoHorario(id: number, horario: string) {
     <div class="agenda-toolbar">
       <div class="day-heading">
         <span class="section-icon"><CalendarDays :size="19" aria-hidden="true" /></span>
-        <div>
-          <h2 id="titulo-dia">{{ formatarDia(dia, formatoCompleto) }}</h2>
-          <p>{{ formatarDia(dia, { month: 'long', year: 'numeric' }) }}</p>
-        </div>
+        <h2 id="titulo-dia">{{ formatarDia(dia, formatoCompleto) }}</h2>
       </div>
-      <div class="date-actions">
-        <button class="button quiet" type="button" @click="dia = hoje">Hoje</button>
-        <div class="segmented">
-          <button class="icon-button" type="button" aria-label="Semana anterior" @click="dia = somarDias(dia, -7)">
+      <div class="calendar-actions">
+        <div class="week-navigation" role="group" aria-label="Navegação semanal">
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="Semana anterior"
+            title="Semana anterior"
+            @click="dia = somarDias(dia, -7)"
+          >
             <ChevronLeft :size="18" aria-hidden="true" />
           </button>
-          <button class="icon-button" type="button" aria-label="Próxima semana" @click="dia = somarDias(dia, 7)">
+          <p class="week-range" aria-live="polite" aria-atomic="true">{{ periodoDaSemana }}</p>
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="Próxima semana"
+            title="Próxima semana"
+            @click="dia = somarDias(dia, 7)"
+          >
             <ChevronRight :size="18" aria-hidden="true" />
           </button>
         </div>
+        <button v-if="dia !== hoje" class="button quiet return-today" type="button" @click="voltarParaHoje">
+          Voltar para hoje
+        </button>
       </div>
     </div>
 
-    <div class="week" aria-label="Dias da semana">
+    <div ref="faixaDias" class="week" role="group" aria-label="Dias da semana">
       <button
         v-for="item in semana"
         :key="item.data"

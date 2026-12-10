@@ -178,23 +178,22 @@ kbd { border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; backg
 .stat strong { display: block; margin-top: 2px; font: 800 26px/1.1 'Manrope Variable', sans-serif; font-variant-numeric: tabular-nums; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.agenda-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 17px 19px; }
+.agenda-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 19px; }
 .day-heading { display: flex; align-items: center; gap: 11px; }
 .day-heading h2 { font: 800 18px/1.2 'Manrope Variable', sans-serif; letter-spacing: -.025em; }
-.day-heading p { color: var(--muted-light); margin-top: 3px; font-size: 12px; }
 .agenda-toolbar h2::first-letter { text-transform: uppercase; }
-.date-actions { display: flex; align-items: center; gap: 8px; }
-.segmented { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.segmented button { min-height: 35px; min-width: 35px; border-radius: 0; border: 0; }
-.segmented button + button { border-left: 1px solid var(--line); }
-.segmented button:focus-visible { outline-offset: -3px; }
-.date-actions .quiet { min-height: 37px; }
+.calendar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.week-navigation { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: stretch; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); overflow: hidden; }
+.week-navigation .icon-button { min-width: 0; min-height: 42px; border: 0; border-radius: 0; }
+.week-navigation .icon-button:focus-visible { outline-offset: -3px; }
+.week-range { align-self: center; padding: 5px 7px; color: var(--ink); font-size: 12px; font-weight: 680; font-variant-numeric: tabular-nums; text-align: center; min-width: 136px; }
+.return-today { min-height: 44px; color: var(--green-ink); }
 
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0 19px; padding: 5px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
-.week button { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 6px; min-width: 0; min-height: 38px; padding: 9px 3px; border: 1px solid transparent; border-radius: 7px; color: var(--muted); background: transparent; }
+.week button { display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 0; min-height: 47px; padding: 5px 3px; border: 1px solid transparent; border-radius: 7px; color: var(--muted); background: transparent; }
 .week button:hover { background: var(--surface-hover); }
-.week button span { font-size: 12px; font-weight: 650; text-transform: capitalize; }
-.week button strong { color: var(--ink); font-size: 14px; font-weight: 770; font-variant-numeric: tabular-nums; }
+.week button span { font-size: 11px; font-weight: 650; text-transform: capitalize; }
+.week button strong { color: var(--ink); font-size: 16px; line-height: 1.15; font-weight: 770; font-variant-numeric: tabular-nums; }
 .week button.today:not(.selected) { border-color: var(--mint-accent); }
 .week button.selected { color: var(--on-green); background: var(--green); border-color: var(--green); }
 .week button.selected strong { color: inherit; }
@@ -349,14 +348,17 @@ select { padding-right: 26px; }
   .stat-icon svg { width: 16px; height: 16px; }
   .stat p { font-size: 11px; line-height: 1.25; }
   .stat strong { font-size: 21px; }
-  .agenda-toolbar { padding: 11px 10px; gap: 5px; }
+  .agenda-toolbar { padding: 11px 10px; gap: 8px; }
   .day-heading { gap: 7px; }
   .day-heading h2 { font-size: 15px; }
   .day-heading .section-icon { display: none; }
-  .date-actions { gap: 4px; }
-  .date-actions .button, .segmented .icon-button { padding: 0 7px; min-height: 32px; min-width: 30px; }
+  .calendar-actions { width: 100%; }
+  .week-navigation { flex: 1 1 154px; grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .week-navigation .icon-button { min-height: 40px; }
+  .week-range { min-width: 0; padding-inline: 3px; }
+  .return-today { min-height: 42px; padding-inline: 8px; font-size: 12px; }
   .week { gap: 2px; margin: 0 10px; padding: 3px; }
-  .week button { flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 5px 2px; }
+  .week button { min-height: 44px; padding: 5px 2px; }
   .week button span { font-size: 10px; }
   .schedule-controls { padding: 8px 10px; }
   .legend { gap: 7px; }

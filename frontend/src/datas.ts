@@ -28,6 +28,15 @@ export function formatarDia(data: string, options: Intl.DateTimeFormatOptions) {
   return new Intl.DateTimeFormat('pt-BR', { ...options, timeZone: 'UTC' }).format(diaUtc(data))
 }
 
+export function formatarSemana(inicio: string) {
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).formatRange(diaUtc(inicio), diaUtc(somarDias(inicio, 6)))
+}
+
 export function formatarVistoria(data: string) {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(new Date(data))
 }

@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import { randomInt, randomUUID } from 'node:crypto'
+
+const baseUrl = process.argv[2] ?? process.env.SMOKE_BASE_URL ?? 'http://127.0.0.1:18120'
+const testId = randomUUID().slice(0, 8)
+const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+
+async function request(path, { method = 'GET', body } = {}) {
+  const response = await fetch(new URL(path, baseUrl), {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  })
+  const content = await response.text()
+  const data = response.headers.get('content-type')?.includes('json') ? JSON.parse(content) : content
+  return { status: response.status, ok: response.ok, data, headers: response.headers }
+}
+
+function succeeded(response, operation) {
+  assert.ok(response.ok, `${operation} retornou HTTP ${response.status}: ${JSON.stringify(response.data)}`)
+  return response.data
+}
+
+function futureDate() {
+  const nextDate = new Date(Date.now() + randomInt(2, 90) * 86_400_000)
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  return formatter.format(nextDate)
+}
+
+async function verify() {
+  console.log(`Verificando ${baseUrl}. Este teste grava dados de demonstração.`)
+  succeeded(await request('/health'), 'A verificação de saúde')
+  console.log('✓ Aplicação disponível')
+
+  const date = futureDate()
+  const agendaPath = `/api/agenda?data=${date}`
+  const agenda = succeeded(await request(agendaPath), 'A agenda')
+  assert.equal(agenda.data, date)
+  assert.ok(Array.isArray(agenda.horarios) && agenda.horarios.length >= 3)
+  assert.ok(agenda.horarios.every(horario => timePattern.test(horario)))
+  assert.ok(Array.isArray(agenda.salas) && agenda.salas.length > 0)
+  assert.ok(Array.isArray(agenda.reservas))
+  const room = agenda.salas.find(sala => sala.tipo === 'laboratorio')
+  assert.ok(room, 'A agenda deve incluir o laboratório de demonstração')
+  assert.ok(Number.isInteger(room.id) && room.id > 0)
+  assert.ok(Number.isInteger(room.capacidade) && room.capacidade > 0)
+  assert.ok(room.equipamentos.includes('Computadores'))
+  const demo = succeeded(await request('/api/reservas/RES-104'), 'A reserva de demonstração')
+  assert.equal(demo.codigo, 'RES-104')
+  assert.match(demo.horario, timePattern)
+  console.log('✓ Agenda e busca por código')
+
+  const taken = new Set(agenda.reservas.filter(item => item.salaId === room.id).map(item => item.horario))
+  const [first, second, third] = agenda.horarios.filter(horario => !taken.has(horario))
+  assert.ok(third, `O laboratório deve ter três horários livres em ${date}`)
+  const create = horario => request('/api/reservas', {
+    method: 'POST',
+    body: {
+      salaId: room.id,
+      responsavel: `Teste ${testId}`,
+      atividade: 'Verificação automatizada',
+      data: date,
+      horario,
+    },
+  })
+  const attempts = await Promise.all([create(first), create(first)])
+  const conflicts = attempts.filter(result => result.status === 409)
+  const successful = attempts.filter(result => result.ok)
+  assert.equal(successful.length, 1, 'Uma reserva deve ser criada para o horário compartilhado')
+  assert.equal(conflicts.length, 1, 'A outra tentativa simultânea deve retornar HTTP 409')
+  assert.ok(conflicts[0].data.message, 'O conflito deve explicar o motivo')
+  const booked = successful[0].data
+  assert.equal(booked.horario, first)
+  const original = succeeded(await create(second), 'A segunda reserva')
+  assert.match(original.codigo, /^RES-/)
+  console.log('✓ PostgreSQL impede duas reservas simultâneas')
+
+  const reservationPath = `/api/reservas/${original.codigo}`
+  const reschedule = horario => request(reservationPath, { method: 'PATCH', body: { horario } })
+  const rejected = await reschedule(first)
+  assert.equal(rejected.status, 409, 'O horário ocupado deve impedir o reagendamento')
+  assert.ok(rejected.data.message)
+  const unchanged = succeeded(await request(reservationPath), 'A consulta após conflito')
+  assert.equal(unchanged.horario, second)
+
+  const moved = succeeded(await reschedule(third), 'O reagendamento')
+  assert.equal(moved.horario, third)
+  for (const field of ['codigo', 'salaId', 'responsavel', 'atividade', 'data']) {
+    assert.equal(moved[field], original[field], `O reagendamento deve preservar ${field}`)
+  }
+  const downloaded = succeeded(await request(reservationPath), 'A consulta após reagendar')
+  assert.equal(downloaded.horario, third)
+  const updatedAgenda = succeeded(await request(agendaPath), 'A agenda atualizada')
+  const updatedRoom = updatedAgenda.reservas.filter(item => item.salaId === room.id)
+  assert.ok(updatedRoom.some(item => item.codigo === booked.codigo && item.horario === first))
+  assert.ok(updatedRoom.some(item => item.codigo === original.codigo && item.horario === third))
+  assert.ok(!updatedRoom.some(item => item.horario === second), 'O horário anterior deve ficar livre')
+  console.log('✓ Reagendamento preserva dados, informa o conflito e libera o horário anterior')
+
+  const filters = new URLSearchParams({
+    capacidade: String(room.capacidade),
+    equipamento: 'Computadores',
+  })
+  const filtered = await request(`/api/salas?${filters}`)
+  const rooms = succeeded(filtered, 'A busca de salas')
+  assert.ok(rooms.some(item => item.id === room.id))
+  assert.ok(rooms.every(item => item.capacidade >= room.capacidade && item.equipamentos.includes('Computadores')))
+  const repeated = await request(`/api/salas?${filters}`)
+  assert.deepEqual(succeeded(repeated, 'A busca repetida'), rooms)
+  const cache = repeated.headers.get('X-Salas-Cache')
+  if (cache !== null) {
+    assert.equal(cache.toUpperCase(), 'HIT', 'A busca repetida deve usar o Redis')
+  }
+  console.log(cache === null ? '✓ Busca de salas com filtros' : '✓ Busca de salas com filtros e Redis')
+
+  const answers = { computadoresFuncionando: 1, internetFuncionando: true }
+  const inspection = succeeded(await request('/api/vistorias', {
+    method: 'POST',
+    body: {
+      salaId: room.id,
+      responsavel: `Teste ${testId}`,
+      condicao: 'ok',
+      observacoes: 'Verificação automatizada em ambiente de teste',
+      respostas: answers,
+    },
+  }), 'O registro da vistoria')
+  assert.ok(inspection.id)
+  const history = succeeded(await request(`/api/vistorias?salaId=${room.id}`), 'O histórico de vistorias')
+  assert.ok(history.every(item => item.salaId === room.id))
+  const persisted = history.find(item => item.id === inspection.id)
+  assert.ok(persisted, 'A vistoria criada deve aparecer no histórico')
+  assert.equal(persisted.condicao, 'ok')
+  assert.equal(persisted.responsavel, `Teste ${testId}`)
+  assert.deepEqual(persisted.respostas, answers)
+  console.log('✓ Vistoria gravada e consultada no MongoDB')
+}
+
+verify().catch(error => {
+  console.error(`Falha na verificação de ponta a ponta. ${error.message}`)
+  process.exitCode = 1
+})

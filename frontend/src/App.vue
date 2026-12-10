@@ -161,7 +161,7 @@ onUnmounted(() => {
   <a class="skip-link" href="#conteudo" @click.prevent="conteudo?.focus()">Ir para o conteúdo</a>
   <aside class="sidebar">
     <a class="brand" href="#agenda">
-      <img class="brand-mark" src="/estacao-salas.png" width="36" height="36" alt="" />
+      <img class="brand-mark" src="/estacao-reservas.png" width="36" height="36" alt="" />
       <span>Estação Salas</span>
     </a>
     <nav class="navigation" aria-label="Navegação principal">

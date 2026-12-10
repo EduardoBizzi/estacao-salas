@@ -112,7 +112,7 @@ svg { flex-shrink: 0; }
   font: 820 18px/1.15 'Manrope Variable', sans-serif;
   letter-spacing: -.045em;
 }
-.brand-mark { flex: none; object-fit: contain; }
+.brand-mark { flex: none; object-fit: contain; border-radius: 23%; }
 .navigation { display: grid; gap: 4px; }
 .nav-link {
   display: flex;

@@ -44,16 +44,11 @@ onBeforeUnmount(() => active?.abort())
 </script>
 
 <template>
-  <div class="page-heading">
-    <div>
-      <h1>Salas</h1>
-      <p>Encontre a sala com o espaço e os recursos necessários.</p>
-    </div>
-  </div>
-  <form class="panel filters" @submit.prevent="buscar">
+  <div class="page-heading"><h1>Salas</h1></div>
+  <form class="filters" @submit.prevent="buscar">
     <label class="field">
       <span>Capacidade mínima</span>
-      <input v-model.number="capacidade" type="number" min="1" step="1" placeholder="Ex.: 20 lugares" />
+      <input v-model.number="capacidade" type="number" min="1" step="1" />
     </label>
     <label class="field">
       <span>Equipamento</span>
@@ -77,22 +72,24 @@ onBeforeUnmount(() => active?.abort())
     <span class="spinner" aria-hidden="true"></span> Carregando salas…
   </div>
   <p v-else-if="!salas.length" class="panel state">Nenhuma sala atende a esses filtros.</p>
-  <div v-else class="room-grid">
-    <article v-for="sala in salas" :key="sala.id" class="panel room-card">
-      <header>
+  <div v-else class="room-list">
+    <article v-for="sala in salas" :key="sala.id" class="room-row">
+      <div class="room-information">
         <span class="section-icon"><component :is="iconTipo[sala.tipo]" :size="23" aria-hidden="true" /></span>
-        <span class="capacity"><UsersRound :size="15" aria-hidden="true" /> {{ sala.capacidade }} lugares</span>
-      </header>
-      <h2>{{ sala.nome }}</h2>
-      <p>{{ nomesTipo[sala.tipo] }}</p>
-      <ul class="chips" aria-label="Equipamentos">
-        <li v-for="item in sala.equipamentos" :key="item">{{ item }}</li>
-      </ul>
-      <div class="card-actions">
+        <div>
+          <h2>{{ sala.nome }}</h2>
+          <div class="room-details">
+            <span>{{ nomesTipo[sala.tipo] }}</span>
+            <span class="capacity"><UsersRound :size="14" aria-hidden="true" /> {{ sala.capacidade }} lugares</span>
+          </div>
+          <p v-if="sala.equipamentos.length" class="room-equipment">{{ sala.equipamentos.join(' · ') }}</p>
+        </div>
+      </div>
+      <div class="room-actions">
         <button type="button" class="button quiet" @click="emit('vistorias', sala.id)">
           <ClipboardCheck :size="16" aria-hidden="true" /> Vistorias
         </button>
-        <button type="button" class="button soft" @click="emit('agenda', sala.id)">
+        <button type="button" class="button quiet" @click="emit('agenda', sala.id)">
           Ver agenda <ArrowRight :size="15" aria-hidden="true" />
         </button>
       </div>

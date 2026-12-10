@@ -57,10 +57,9 @@ function salva() {
       <Plus :size="18" aria-hidden="true" /> Nova vistoria
     </button>
   </div>
-  <section class="panel inspection-panel" aria-labelledby="vistorias-title">
+  <section class="inspection-panel" aria-labelledby="vistorias-title">
     <header class="inspection-toolbar">
       <div class="day-heading">
-        <span class="section-icon"><ClipboardCheck :size="20" aria-hidden="true" /></span>
         <h2 id="vistorias-title">{{ visao === 'atual' ? 'Última vistoria por sala' : 'Histórico de vistorias' }}</h2>
       </div>
       <div class="inspection-controls">
@@ -138,8 +137,7 @@ function salva() {
   display: flex;
   gap: 3px;
   padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--surface);
 }
 
@@ -154,14 +152,14 @@ function salva() {
 }
 
 .inspection-switch .button[aria-pressed="true"] {
-  border-color: var(--mint-line);
+  border-color: transparent;
   background: var(--mint);
   color: var(--green-ink);
 }
 
 @media (max-width: 530px) {
-  .inspection-controls, .inspection-controls label { width: 100%; }
-  .inspection-controls select { width: 100%; min-height: 40px; }
+  .inspection-controls { width: 100%; }
+  .inspection-controls select { min-height: 40px; max-width: 100%; }
   .inspection-switch .button { min-height: 38px; }
 }
 </style>

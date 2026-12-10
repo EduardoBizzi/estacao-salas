@@ -22,7 +22,7 @@ function lerPreferencia(): Tema | undefined {
 function aplicarTema(usarEscuro: boolean) {
   escuro.value = usarEscuro
   document.documentElement.dataset.tema = usarEscuro ? 'escuro' : 'claro'
-  if (corDoNavegador) corDoNavegador.content = usarEscuro ? '#101913' : '#f5f6f3'
+  if (corDoNavegador) corDoNavegador.content = getComputedStyle(document.documentElement).getPropertyValue('--page').trim()
 }
 
 function alternarTema() {
@@ -67,11 +67,8 @@ onUnmounted(() => temaDoSistema.removeEventListener('change', acompanharSistema)
   min-width: 44px;
   min-height: 44px;
   padding: 0;
-  color: var(--green-ink);
-  border-color: var(--line-control);
-}
-
-.button.quiet.theme-toggle[aria-pressed="true"] {
-  background: var(--mint);
+  color: var(--ink);
+  border-color: transparent;
+  background: var(--surface);
 }
 </style>

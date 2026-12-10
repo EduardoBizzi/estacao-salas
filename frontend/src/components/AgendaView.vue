@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
-  AlertCircle, CalendarDays, ChevronLeft, ChevronRight, Clock3,
-  DoorOpen, UsersRound,
+  AlertCircle, ChevronLeft, ChevronRight, UsersRound,
 } from '@lucide/vue'
 import type { Agenda, Reserva } from '../api'
 import { formatarDia, formatarSemana, hojeEmSaoPaulo, inicioDaSemana, somarDias } from '../datas'
@@ -35,16 +34,7 @@ const reservasPorHorario = computed(() =>
   new Map(reservas.value.map(reserva => [reserva.salaId + ':' + reserva.horario, reserva])),
 )
 
-const indicadores = computed(() => [
-  { nome: 'Reservas no dia', valor: reservas.value.length, icon: CalendarDays, cor: 'jade' },
-  { nome: 'Horários livres', valor: salas.value.length * horarios.value.length - reservas.value.length, icon: Clock3, cor: 'blue' },
-  {
-    nome: 'Salas com vagas',
-    valor: salas.value.filter(sala => horarios.value.some(horario => !reservasPorHorario.value.has(sala.id + ':' + horario))).length,
-    icon: DoorOpen,
-    cor: 'sand',
-  },
-])
+const horariosLivres = computed(() => salas.value.length * horarios.value.length - reservas.value.length)
 
 const primeiroDiaDaSemana = computed(() => inicioDaSemana(dia.value))
 const periodoDaSemana = computed(() => formatarSemana(primeiroDiaDaSemana.value))
@@ -82,21 +72,15 @@ function reservaDoHorario(id: number, horario: string) {
 </script>
 
 <template>
-  <div class="stats" aria-label="Resumo do dia">
-    <article v-for="item in indicadores" :key="item.nome" class="stat">
-      <span class="stat-icon" :class="item.cor"><component :is="item.icon" :size="20" aria-hidden="true" /></span>
-      <div>
-        <p>{{ item.nome }}</p>
-        <strong>{{ agendaDoDia ? item.valor : '—' }}</strong>
-      </div>
-    </article>
-  </div>
-
-  <section class="panel agenda-panel" aria-labelledby="titulo-dia">
+  <section class="agenda-panel" aria-labelledby="titulo-dia">
     <div class="agenda-toolbar">
       <div class="day-heading">
-        <span class="section-icon"><CalendarDays :size="19" aria-hidden="true" /></span>
         <h2 id="titulo-dia">{{ formatarDia(dia, formatoCompleto) }}</h2>
+        <p v-if="agendaDoDia" class="day-summary">
+          <strong>{{ reservas.length }}</strong> {{ reservas.length === 1 ? 'reserva' : 'reservas' }}
+          <span aria-hidden="true">·</span>
+          <strong>{{ horariosLivres }}</strong> {{ horariosLivres === 1 ? 'horário livre' : 'horários livres' }}
+        </p>
       </div>
       <div class="calendar-actions">
         <div class="week-navigation" role="group" aria-label="Navegação semanal">
@@ -120,8 +104,8 @@ function reservaDoHorario(id: number, horario: string) {
             <ChevronRight :size="18" aria-hidden="true" />
           </button>
         </div>
-        <button v-if="dia !== hoje" class="button quiet return-today" type="button" @click="voltarParaHoje">
-          Voltar para hoje
+        <button v-if="dia !== hoje" class="button quiet return-today" type="button" aria-label="Voltar para hoje" @click="voltarParaHoje">
+          Hoje
         </button>
       </div>
     </div>
@@ -143,10 +127,6 @@ function reservaDoHorario(id: number, horario: string) {
     </div>
 
     <div class="schedule-controls">
-      <div class="legend">
-        <span><i class="legend-dot open"></i> Livre</span>
-        <span><i class="legend-dot occupied"></i> Reservado</span>
-      </div>
       <label v-if="salas.length" class="filter-room">
         <span class="visually-hidden">Filtrar agenda por sala</span>
         <select v-model.number="salaId">
@@ -154,6 +134,10 @@ function reservaDoHorario(id: number, horario: string) {
           <option v-for="sala in salas" :key="sala.id" :value="sala.id">{{ sala.nome }}</option>
         </select>
       </label>
+      <div class="legend">
+        <span><i class="legend-dot open" aria-hidden="true"></i> Livre</span>
+        <span><i class="legend-dot occupied" aria-hidden="true"></i> Reservado</span>
+      </div>
     </div>
 
     <div v-if="erro" class="state">
@@ -167,7 +151,7 @@ function reservaDoHorario(id: number, horario: string) {
     <p v-else-if="salasVisiveis.length === 0" class="state">Nenhuma sala para o filtro selecionado.</p>
     <template v-else>
       <div class="schedule-scroll" role="region" aria-label="Horários da agenda" tabindex="0" :aria-busy="carregando">
-        <table class="schedule">
+        <table class="schedule" :style="{ '--room-columns': salasVisiveis.length }">
           <caption class="visually-hidden">Horários para {{ formatarDia(dia, formatoCompleto) }}</caption>
           <thead>
             <tr>
@@ -224,11 +208,13 @@ function reservaDoHorario(id: number, horario: string) {
 @media (max-width: 720px) {
   .schedule-scroll { display: none; }
   .schedule-cards { display: grid; }
-  .schedule-card { padding: 12px; border-top: 1px solid var(--line); }
+  .schedule-card { padding: 13px 0; border-top: 1px solid var(--line); }
   .schedule-card header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-bottom: 8px; }
   .schedule-card h3 { font-size: 14px; line-height: 1.4; }
-  .schedule-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
-  .schedule-slots .slot { height: 100%; min-height: 50px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 6px 8px; }
+  .schedule-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .schedule-slots .slot { height: 100%; min-height: 48px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 5px 8px; }
+  .schedule-slots .slot.available { background: var(--surface); }
+  .schedule-slots .slot.available:hover { background: var(--surface-hover); }
   .schedule-slots .slot :deep(time) { font-size: 12px; font-weight: 740; font-variant-numeric: tabular-nums; }
   .schedule-slots .slot.booked :deep(strong) {
     display: -webkit-box;
@@ -240,11 +226,6 @@ function reservaDoHorario(id: number, horario: string) {
 }
 
 @media (max-width: 530px) {
-  .stat-icon { display: none; }
   .filter-room select { max-width: 168px; }
-}
-
-@media (max-width: 350px) {
-  .schedule-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

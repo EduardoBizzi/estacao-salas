@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  CalendarClock, CalendarDays, CheckCircle2, ChevronRight,
+  CalendarClock, CalendarDays, CheckCircle2,
   ClipboardCheck, DoorOpen, Plus, Search, X,
 } from '@lucide/vue'
 import { api, mensagemErro } from './api'
@@ -33,7 +33,6 @@ function areaAtual(): Area {
 }
 
 const area = ref<Area>(areaAtual())
-const nomeArea = computed(() => areas.find(({ id }) => id === area.value)?.label)
 const conteudo = ref<HTMLElement>()
 const dia = ref(hojeEmSaoPaulo())
 const agenda = ref<Agenda>()
@@ -162,11 +161,10 @@ onUnmounted(() => {
   <a class="skip-link" href="#conteudo" @click.prevent="conteudo?.focus()">Ir para o conteúdo</a>
   <aside class="sidebar">
     <a class="brand" href="#agenda">
-      <img class="brand-mark" src="/estacao-salas.png" width="40" height="40" alt="" />
-      <span>Estação<span class="brand-accent"> Salas</span></span>
+      <img class="brand-mark" src="/estacao-salas.png" width="36" height="36" alt="" />
+      <span>Estação Salas</span>
     </a>
     <nav class="navigation" aria-label="Navegação principal">
-      <span class="nav-caption">Operação</span>
       <a
         v-for="item in areas"
         :key="item.id"
@@ -182,36 +180,31 @@ onUnmounted(() => {
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <div class="breadcrumb" aria-label="Localização na aplicação">
-        <span>Recepção</span><ChevronRight :size="14" aria-hidden="true" /><strong>{{ nomeArea }}</strong>
-      </div>
-      <div class="topbar-actions">
-        <form class="lookup" role="search" aria-label="Buscar reservas" @submit.prevent="buscarReserva">
-          <label class="visually-hidden" for="busca-reserva">Código, responsável ou atividade</label>
-          <div class="lookup-field">
-            <Search :size="17" aria-hidden="true" />
-            <input
-              id="busca-reserva"
-              ref="campoBusca"
-              v-model="termoBusca"
-              type="search"
-              placeholder="Código, responsável ou atividade"
-              maxlength="140"
-              autocomplete="off"
-              autocapitalize="none"
-              enterkeyhint="search"
-              spellcheck="false"
-              :aria-invalid="Boolean(erroBusca)"
-              :aria-describedby="erroBusca ? 'erro-busca' : undefined"
-              required
-            />
-            <kbd v-if="!termoBusca" aria-hidden="true">/</kbd>
-            <button v-else type="submit" class="lookup-submit">Buscar</button>
-          </div>
-          <p v-if="erroBusca" id="erro-busca" class="lookup-error" role="alert">{{ erroBusca }}</p>
-        </form>
-        <ThemeToggle />
-      </div>
+      <form class="lookup" role="search" aria-label="Buscar reservas" @submit.prevent="buscarReserva">
+        <label class="visually-hidden" for="busca-reserva">Código, responsável ou atividade</label>
+        <div class="lookup-field">
+          <Search :size="17" aria-hidden="true" />
+          <input
+            id="busca-reserva"
+            ref="campoBusca"
+            v-model="termoBusca"
+            type="search"
+            placeholder="Código, responsável ou atividade"
+            maxlength="140"
+            autocomplete="off"
+            autocapitalize="none"
+            enterkeyhint="search"
+            spellcheck="false"
+            :aria-invalid="Boolean(erroBusca)"
+            :aria-describedby="erroBusca ? 'erro-busca' : undefined"
+            required
+          />
+          <kbd v-if="!termoBusca" aria-hidden="true">/</kbd>
+          <button v-else type="submit" class="lookup-submit">Buscar</button>
+        </div>
+        <p v-if="erroBusca" id="erro-busca" class="lookup-error" role="alert">{{ erroBusca }}</p>
+      </form>
+      <ThemeToggle />
     </header>
 
     <main id="conteudo" ref="conteudo" class="content" tabindex="-1">
@@ -277,35 +270,3 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.brand-mark {
-  flex: none;
-  object-fit: contain;
-  background: transparent;
-  box-shadow: none;
-}
-
-.topbar-actions {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-  gap: 10px;
-}
-
-.lookup-field { min-height: 44px; }
-
-.agenda-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-@media (max-width: 530px) {
-  .topbar-actions { gap: 8px; }
-  .topbar-actions .lookup { flex: 1; min-width: 0; }
-  .lookup-field kbd { display: none; }
-}
-</style>

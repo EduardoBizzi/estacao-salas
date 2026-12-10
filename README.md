@@ -40,7 +40,7 @@ flowchart LR
 
 1. **Vue e .NET**. Abra a aba Rede do navegador, busque `RES-104` e acompanhe a resposta de `GET /api/reservas/RES-104`. Localize no Vue onde a resposta passa a preencher a interface.
 2. **PostgreSQL**. Em duas abas, escolha o mesmo horário livre para duas reservas da mesma sala. A primeira troca deve liberar o horário original. A segunda deve manter o horário original e mostrar o conflito.
-3. **MongoDB**. Registre uma vistoria em um laboratório e outra em um auditório. Compare as respostas no histórico ou em `GET /api/vistorias`.
+3. **MongoDB**. Registre uma vistoria com problema e outra com a correção na mesma sala. Confira a última em **Condição atual** e as duas em **Histórico**.
 4. **Redis**. Na seção Salas, repita a mesma busca dentro do prazo do cache. Na aba Rede, observe o cabeçalho de resposta `X-Salas-Cache`. `MISS` indica que a API consultou o banco e `HIT` que usou o resultado armazenado.
 
 ## API
@@ -53,6 +53,7 @@ flowchart LR
 | Reagendar | `PATCH /api/reservas/{codigo}` |
 | Filtrar salas | `GET /api/salas?capacidade=20&equipamento=Projetor` |
 | Listar vistorias | `GET /api/vistorias?salaId=1` |
+| Consultar a última vistoria de cada sala | `GET /api/vistorias?somenteUltimas=true` |
 | Registrar vistoria | `POST /api/vistorias` |
 | Verificar disponibilidade da API | `GET /health` |
 
@@ -60,7 +61,7 @@ Reagendar altera apenas o horário fixo. Sala, data e código são preservados. 
 
 ## Verificação automatizada
 
-O roteiro usa Node.js 24 e cria reservas de teste e uma vistoria. Execute em um projeto Compose separado. No PowerShell, inicie a instância de teste com outra porta.
+O roteiro usa Node.js 24 e cria reservas e vistorias de teste. Execute em um projeto Compose separado. No PowerShell, inicie a instância de teste com outra porta.
 
 ```powershell
 $env:APP_PORT = '18121'

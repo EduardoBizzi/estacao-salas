@@ -119,17 +119,19 @@ async function verify() {
   }
   console.log(cache === null ? '✓ Busca de salas com filtros' : '✓ Busca de salas com filtros e Redis')
 
-  const answers = { computadoresFuncionando: 1, internetFuncionando: true }
-  const inspection = succeeded(await request('/api/vistorias', {
+  const registrarVistoria = async (condicao, respostas) => succeeded(await request('/api/vistorias', {
     method: 'POST',
     body: {
       salaId: room.id,
       responsavel: `Teste ${testId}`,
-      condicao: 'ok',
+      condicao,
       observacoes: 'Verificação automatizada em ambiente de teste',
-      respostas: answers,
+      respostas,
     },
   }), 'O registro da vistoria')
+  const anterior = await registrarVistoria('atencao', { computadoresFuncionando: 1, internetFuncionando: false })
+  const answers = { computadoresFuncionando: 1, internetFuncionando: true }
+  const inspection = await registrarVistoria('ok', answers)
   assert.ok(inspection.id)
   const history = succeeded(await request(`/api/vistorias?salaId=${room.id}`), 'O histórico de vistorias')
   assert.ok(history.every(item => item.salaId === room.id))
@@ -138,7 +140,16 @@ async function verify() {
   assert.equal(persisted.condicao, 'ok')
   assert.equal(persisted.responsavel, `Teste ${testId}`)
   assert.deepEqual(persisted.respostas, answers)
-  console.log('✓ Vistoria gravada e consultada no MongoDB')
+  assert.equal(history.find(item => item.id === anterior.id)?.condicao, 'atencao')
+
+  const atuais = succeeded(await request('/api/vistorias?somenteUltimas=true'), 'A condição atual das salas')
+  assert.equal(new Set(atuais.map(item => item.salaId)).size, atuais.length, 'Uma vistoria por sala')
+  assert.deepEqual(atuais.filter(item => item.salaId === room.id).map(item => item.id), [inspection.id])
+  const atualDaSala = succeeded(await request(
+    `/api/vistorias?salaId=${room.id}&somenteUltimas=true`,
+  ), 'A última vistoria da sala')
+  assert.deepEqual(atualDaSala.map(item => item.id), [inspection.id])
+  console.log('✓ Vistoria atual por sala e registros anteriores no MongoDB')
 }
 
 verify().catch(error => {

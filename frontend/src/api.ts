@@ -81,10 +81,8 @@ export const api = {
     }),
   salas: (filtros: URLSearchParams = new URLSearchParams(), signal?: AbortSignal) =>
     obter<Sala[]>('/salas?' + filtros, { signal }),
-  vistorias: (salaId?: number, signal?: AbortSignal) => {
-    const query = salaId ? '?' + new URLSearchParams({ salaId: String(salaId) }) : ''
-    return obter<Vistoria[]>('/vistorias' + query, { signal })
-  },
+  vistorias: (filtros: URLSearchParams, signal?: AbortSignal) =>
+    obter<Vistoria[]>('/vistorias?' + filtros, { signal }),
   criarVistoria: (nova: Omit<Vistoria, 'id' | 'data'>) =>
     obter<Vistoria>('/vistorias', { method: 'POST', body: JSON.stringify(nova) }),
 }

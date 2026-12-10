@@ -9,8 +9,8 @@ namespace CentralDeReservas;
 
 public static class Vistorias
 {
-    public static async Task<IResult> ListarAsync(string? salaId, IMongoCollection<Vistoria> vistorias,
-        CancellationToken cancelamento)
+    public static async Task<IResult> ListarAsync(string? salaId, bool? somenteUltimas,
+        IMongoCollection<Vistoria> vistorias, CancellationToken cancelamento)
     {
         var filtro = Builders<Vistoria>.Filter.Empty;
         if (salaId is not null)
@@ -20,8 +20,20 @@ public static class Vistorias
             filtro = Builders<Vistoria>.Filter.Eq(vistoria => vistoria.SalaId, id);
         }
 
-        var resultados = await vistorias.Find(filtro).SortByDescending(vistoria => vistoria.Data)
-            .Limit(100).ToListAsync(cancelamento);
+        var ordem = Builders<Vistoria>.Sort.Descending(vistoria => vistoria.Data)
+            .Descending(vistoria => vistoria.Id);
+        if (somenteUltimas == true && salaId is null)
+        {
+            var porSala = await vistorias.Aggregate().Sort(ordem)
+                .Group(vistoria => vistoria.SalaId, grupo => new { Ultima = grupo.First() })
+                .ToListAsync(cancelamento);
+
+            return Results.Ok(porSala.OrderByDescending(item => item.Ultima.Data)
+                .ThenByDescending(item => item.Ultima.Id).Select(item => Representar(item.Ultima)));
+        }
+
+        var resultados = await vistorias.Find(filtro).Sort(ordem)
+            .Limit(somenteUltimas == true ? 1 : 100).ToListAsync(cancelamento);
         return Results.Ok(resultados.Select(Representar));
     }
 

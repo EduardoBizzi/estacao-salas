@@ -218,7 +218,6 @@ onBeforeUnmount(() => {
           ref="campoBusca"
           v-model="termoBusca"
           type="search"
-          placeholder="RES-104, Camila ou lideranças"
           maxlength="140"
           autocomplete="off"
           autocapitalize="none"

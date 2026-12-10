@@ -26,6 +26,11 @@ export interface Agenda {
   reservas: Reserva[]
 }
 
+export interface ResultadoBuscaReservas {
+  reservas: Reserva[]
+  temMais: boolean
+}
+
 export interface Vistoria {
   id: string
   salaId: number
@@ -70,8 +75,8 @@ export function mensagemErro(error: unknown, fallback: string) {
 export const api = {
   agenda: (data: string, signal?: AbortSignal) =>
     obter<Agenda>('/agenda?' + new URLSearchParams({ data }), { signal }),
-  reserva: (codigo: string, signal?: AbortSignal) =>
-    obter<Reserva>('/reservas/' + encodeURIComponent(codigo), { signal }),
+  pesquisarReservas: (termo: string, signal?: AbortSignal) =>
+    obter<ResultadoBuscaReservas>('/reservas?' + new URLSearchParams({ termo }), { signal }),
   criarReserva: (nova: Omit<Reserva, 'codigo'>) =>
     obter<Reserva>('/reservas', { method: 'POST', body: JSON.stringify(nova) }),
   reagendar: (codigo: string, destino: Pick<Reserva, 'salaId' | 'data' | 'horario'>) =>

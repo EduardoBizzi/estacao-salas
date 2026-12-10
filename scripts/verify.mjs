@@ -54,7 +54,20 @@ async function verify() {
   const demo = succeeded(await request('/api/reservas/RES-104'), 'A reserva de demonstração')
   assert.equal(demo.codigo, 'RES-104')
   assert.match(demo.horario, timePattern)
-  console.log('✓ Agenda e busca por código')
+  const search = async termo => succeeded(
+    await request('/api/reservas?' + new URLSearchParams({ termo })), 'A busca de reservas',
+  )
+  assert.deepEqual((await search('  res-104  ')).reservas, [demo])
+  assert.ok((await search('104')).reservas.some(item => item.codigo === demo.codigo))
+  assert.deepEqual(
+    (await search('cAMila')).reservas.map(item => item.codigo).sort(),
+    ['RES-104', 'RES-111'],
+  )
+  assert.ok((await search('livia')).reservas.some(item => item.codigo === 'RES-103'))
+  assert.deepEqual((await search('formacao de liderancas')).reservas, [demo])
+  assert.deepEqual(await search('%%'), { reservas: [], temMais: false })
+  assert.equal((await request('/api/reservas?termo=+++')).status, 400)
+  console.log('✓ Agenda e busca por código, responsável e atividade')
 
   const taken = new Set(agenda.reservas.filter(item => item.salaId === room.id).map(item => item.horario))
   const [first, second, third] = agenda.horarios.filter(horario => !taken.has(horario))

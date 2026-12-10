@@ -11,6 +11,8 @@ public sealed class AgendaDb(DbContextOptions<AgendaDb> options) : DbContext(opt
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.HasPostgresExtension("unaccent");
+
         var salas = model.Entity<Sala>();
         salas.ToTable("salas").HasKey(sala => sala.Id);
         salas.Property(sala => sala.Nome).HasMaxLength(80);

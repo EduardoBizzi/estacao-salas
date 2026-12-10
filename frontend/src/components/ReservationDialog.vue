@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { AlertCircle, ArrowRight, CalendarDays, Clock3, DoorOpen } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, ChevronRight, Clock3, DoorOpen } from '@lucide/vue'
 import { api, ErroApi, mensagemErro } from '../api'
-import type { Agenda, Reserva, Sala } from '../api'
+import type { Agenda, Reserva, ResultadoBuscaReservas, Sala } from '../api'
 import { formatarDia } from '../datas'
 import ModalPanel from './ModalPanel.vue'
 
@@ -12,6 +12,7 @@ const props = defineProps<{
   agenda?: Agenda
   reserva?: Reserva
   buscarParaReagendar?: boolean
+  buscaInicial?: string
   salaId?: number
   horario?: string
 }>()
@@ -20,7 +21,8 @@ const emit = defineEmits<{ fechar: []; salva: [reserva: Reserva, reagendada: boo
 const reagendando = Boolean(props.reserva || props.buscarParaReagendar)
 const reservaAtual = ref(props.reserva)
 const precisaBuscar = computed(() => reagendando && !reservaAtual.value)
-const codigo = ref('')
+const termoBusca = ref(props.buscaInicial ?? '')
+const resultadoBusca = ref<ResultadoBuscaReservas>()
 const buscando = ref(false)
 const data = ref(props.reserva?.data ?? (reagendando ? '' : props.dia))
 const salaId = ref(props.reserva?.salaId ?? props.salaId ?? props.salas[0]?.id)
@@ -32,12 +34,14 @@ const carregando = ref(false)
 const erro = ref('')
 const erroHorarios = ref('')
 const campoData = ref<HTMLInputElement>()
+const campoBusca = ref<HTMLInputElement>()
+const listaResultados = ref<HTMLUListElement>()
 const seletorHorario = ref<HTMLSelectElement>()
 const ajudaHorarioId = useId()
 const agendaDaData = ref<Agenda>()
 const salas = computed(() => agendaDaData.value?.salas ?? props.salas)
 const sala = computed(() => salas.value.find(item => item.id === salaId.value))
-const salaAtual = computed(() => salas.value.find(item => item.id === reservaAtual.value?.salaId))
+const nomesDasSalas = computed(() => new Map(salas.value.map(item => [item.id, item.nome])))
 const mesmoDiaESala = computed(() =>
   reservaAtual.value?.data === data.value && reservaAtual.value?.salaId === salaId.value,
 )
@@ -98,25 +102,56 @@ watch(salaId, () => {
 })
 watch(horario, () => { erro.value = '' }, { flush: 'sync' })
 
+async function escolherReserva(reserva: Reserva) {
+  reservaAtual.value = reserva
+  data.value = reserva.data
+  salaId.value = reserva.salaId
+  horario.value = reserva.horario
+  erro.value = ''
+  await nextTick()
+  campoData.value?.focus()
+}
+
+async function focarResultado() {
+  await nextTick()
+  const alvo = listaResultados.value?.querySelector('button') ?? campoBusca.value
+  alvo?.focus()
+}
+
+async function voltarAosResultados() {
+  reservaAtual.value = undefined
+  data.value = ''
+  erro.value = ''
+  await focarResultado()
+}
+
+function limparBusca() {
+  resultadoBusca.value = undefined
+  erro.value = ''
+}
+
 async function buscarReserva() {
-  const valor = codigo.value.trim().toUpperCase()
-  if (!valor || buscando.value) return
+  const termo = termoBusca.value.trim()
+  if (!termo || buscando.value) return
 
   const pedido = new AbortController()
   buscaController = pedido
   buscando.value = true
-  erro.value = ''
+  limparBusca()
   try {
-    const reserva = await api.reserva(valor, pedido.signal)
+    const resultado = await api.pesquisarReservas(termo, pedido.signal)
     if (pedido.signal.aborted) return
-    reservaAtual.value = reserva
-    data.value = reserva.data
-    salaId.value = reserva.salaId
-    horario.value = reserva.horario
-    await nextTick()
-    campoData.value?.focus()
+
+    resultadoBusca.value = resultado
+    const exata = resultado.reservas.find(item => item.codigo === termo.toUpperCase())
+    const reserva = exata ?? (resultado.reservas.length === 1 ? resultado.reservas[0] : undefined)
+    if (reserva) await escolherReserva(reserva)
+    else await focarResultado()
   } catch (error) {
-    if (!pedido.signal.aborted) erro.value = mensagemErro(error, 'Não foi possível buscar a reserva. Tente novamente.')
+    if (!pedido.signal.aborted) {
+      erro.value = mensagemErro(error, 'Não foi possível buscar as reservas. Tente novamente.')
+      campoBusca.value?.focus()
+    }
   } finally {
     if (!pedido.signal.aborted) buscando.value = false
   }
@@ -158,6 +193,10 @@ function fechar() {
   emit('fechar')
 }
 
+onMounted(() => {
+  if (props.buscaInicial) void buscarReserva()
+})
+
 onBeforeUnmount(() => {
   controller?.abort()
   buscaController?.abort()
@@ -174,36 +213,70 @@ onBeforeUnmount(() => {
   >
     <form v-if="precisaBuscar" class="dialog-form" @submit.prevent="buscarReserva">
       <label class="field">
-        <span>Código da reserva</span>
+        <span>Código, responsável ou atividade</span>
         <input
-          v-model="codigo"
-          placeholder="RES-104"
-          maxlength="24"
+          ref="campoBusca"
+          v-model="termoBusca"
+          type="search"
+          placeholder="RES-104, Camila ou lideranças"
+          maxlength="140"
           autocomplete="off"
-          autocapitalize="characters"
+          autocapitalize="none"
+          enterkeyhint="search"
           spellcheck="false"
-          :disabled="buscando"
+          :readonly="buscando"
           :aria-invalid="Boolean(erro)"
           required
           autofocus
-          @input="erro = ''"
+          @input="limparBusca"
         />
       </label>
       <p v-if="erro" class="form-error" role="alert"><AlertCircle :size="17" aria-hidden="true" /> {{ erro }}</p>
+      <div v-if="resultadoBusca" class="search-results">
+        <template v-if="resultadoBusca.reservas.length">
+          <p role="status">Selecione uma reserva</p>
+          <ul ref="listaResultados" role="list" aria-label="Reservas encontradas">
+            <li v-for="reserva in resultadoBusca.reservas" :key="reserva.codigo">
+              <button type="button" class="reservation-result" @click="escolherReserva(reserva)">
+                <span>
+                  <strong>{{ reserva.atividade }}</strong>
+                  <span>{{ reserva.responsavel }} · {{ reserva.codigo }}</span>
+                  <span>
+                    {{ nomesDasSalas.get(reserva.salaId) ?? 'Sala ' + reserva.salaId }}
+                    · {{ formatarDia(reserva.data, { dateStyle: 'short' }) }} às {{ reserva.horario }}
+                  </span>
+                </span>
+                <ChevronRight :size="17" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+          <p v-if="resultadoBusca.temMais">Refine a busca para encontrar outras reservas.</p>
+        </template>
+        <p v-else role="status">Nenhuma reserva encontrada.</p>
+      </div>
       <div class="dialog-actions">
         <button class="button quiet" type="button" @click="fecharPainel">Cancelar</button>
-        <button class="button primary" type="submit" :disabled="buscando || !codigo.trim()">
-          {{ buscando ? 'Buscando…' : 'Buscar reserva' }}
+        <button class="button primary" type="submit" :disabled="buscando || !termoBusca.trim()">
+          {{ buscando ? 'Buscando…' : 'Buscar' }}
         </button>
       </div>
     </form>
 
     <form v-else class="dialog-form" @submit.prevent="registrar">
+      <button
+        v-if="resultadoBusca && resultadoBusca.reservas.length > 1"
+        type="button"
+        class="button quiet search-back"
+        :disabled="salvando"
+        @click="voltarAosResultados"
+      >
+        <ArrowLeft :size="16" aria-hidden="true" /> Voltar aos resultados
+      </button>
       <div v-if="reservaAtual" class="reservation-summary">
         <strong>{{ reservaAtual.atividade }}</strong>
         <p>Responsável: {{ reservaAtual.responsavel }}</p>
         <ul>
-          <li><DoorOpen :size="15" aria-hidden="true" /> {{ salaAtual?.nome ?? 'Sala ' + reservaAtual.salaId }}</li>
+          <li><DoorOpen :size="15" aria-hidden="true" /> {{ nomesDasSalas.get(reservaAtual.salaId) ?? 'Sala ' + reservaAtual.salaId }}</li>
           <li><CalendarDays :size="15" aria-hidden="true" /> {{ formatarDia(reservaAtual.data, { dateStyle: 'short' }) }}</li>
           <li><Clock3 :size="15" aria-hidden="true" /> Horário atual: {{ reservaAtual.horario }}</li>
         </ul>
@@ -284,4 +357,34 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .availability-note { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.search-results { display: grid; gap: 8px; color: var(--muted); font-size: 13px; }
+.search-results ul {
+  display: grid;
+  gap: 6px;
+  max-height: min(42dvh, 340px);
+  overflow: auto;
+  list-style: none;
+  padding: 3px;
+  margin: -3px;
+}
+.reservation-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line-control);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.reservation-result:hover { background: var(--mint); color: var(--green-ink); }
+.reservation-result > span { display: grid; gap: 3px; }
+.reservation-result strong { color: var(--ink); font-size: 14px; }
+.reservation-result:hover strong { color: inherit; }
+.reservation-result svg { flex: none; }
+.search-back { justify-self: start; }
 </style>

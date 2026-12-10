@@ -42,6 +42,34 @@ public static class Reservas
         return reserva is null ? NaoEncontrada() : Results.Ok(Representar(reserva));
     }
 
+    public static async Task<IResult> PesquisarAsync(string? termo, AgendaDb db, CancellationToken cancelamento)
+    {
+        var busca = termo?.Trim();
+        if (busca is not { Length: >= 1 and <= 140 })
+            return Results.BadRequest(new { message = "Informe um termo de busca com até 140 caracteres." });
+
+        const int limite = 20;
+        var codigo = busca.ToUpperInvariant();
+        var padrao = "%" + busca.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
+        var encontradas = await db.Reservas.AsNoTracking()
+            .Where(reserva =>
+                EF.Functions.ILike(reserva.Codigo, padrao, "!") ||
+                EF.Functions.ILike(EF.Functions.Unaccent(reserva.Responsavel), EF.Functions.Unaccent(padrao), "!") ||
+                EF.Functions.ILike(EF.Functions.Unaccent(reserva.Atividade), EF.Functions.Unaccent(padrao), "!"))
+            .OrderByDescending(reserva => reserva.Codigo == codigo)
+            .ThenByDescending(reserva => reserva.Data)
+            .ThenBy(reserva => reserva.Horario)
+            .ThenBy(reserva => reserva.Codigo)
+            .Take(limite + 1)
+            .ToListAsync(cancelamento);
+
+        return Results.Ok(new
+        {
+            Reservas = encontradas.Take(limite).Select(Representar),
+            TemMais = encontradas.Count > limite
+        });
+    }
+
     public static async Task<IResult> CriarAsync(NovaReserva pedido, AgendaDb db, CancellationToken cancelamento)
     {
         var responsavel = pedido.Responsavel?.Trim();

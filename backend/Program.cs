@@ -38,6 +38,7 @@ app.UseStatusCodePages(context => context.HttpContext.Response.WriteAsJsonAsync(
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 var api = app.MapGroup("/api");
 api.MapGet("/agenda", Reservas.ConsultarAgendaAsync);
+api.MapGet("/reservas", Reservas.PesquisarAsync);
 api.MapGet("/reservas/{codigo}", Reservas.BuscarAsync);
 api.MapPost("/reservas", Reservas.CriarAsync);
 api.MapPatch("/reservas/{codigo}", Reservas.ReagendarAsync);

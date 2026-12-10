@@ -1,6 +1,6 @@
 # Estação Salas
 
-Central de reservas e vistorias para a recepção de um centro de treinamento. Consulte a agenda do dia, encontre uma reserva pelo código e registre a troca de horário.
+Central de reservas e vistorias para a recepção de um centro de treinamento. Consulte a agenda do dia, encontre uma reserva pelo código, responsável ou atividade e registre a troca de horário.
 
 ## Rodar localmente
 
@@ -38,7 +38,7 @@ flowchart LR
 
 ## Experimentos para aprender
 
-1. **Vue e .NET**. Abra a aba Rede do navegador, busque `RES-104` e acompanhe a resposta de `GET /api/reservas/RES-104`. Localize no Vue onde a resposta passa a preencher a interface.
+1. **Vue e .NET**. Abra a aba Rede do navegador, busque `RES-104` e acompanhe a resposta de `GET /api/reservas?termo=RES-104`. Localize no Vue onde a resposta passa a preencher a interface.
 2. **PostgreSQL**. Em duas abas, escolha o mesmo horário livre para duas reservas da mesma sala. A primeira troca deve liberar o horário original. A segunda deve manter o horário original e mostrar o conflito.
 3. **MongoDB**. Registre uma vistoria com problema e outra com a correção na mesma sala. Confira a última em **Condição atual** e as duas em **Histórico**.
 4. **Redis**. Na seção Salas, repita a mesma busca dentro do prazo do cache. Na aba Rede, observe o cabeçalho de resposta `X-Salas-Cache`. `MISS` indica que a API consultou o banco e `HIT` que usou o resultado armazenado.
@@ -48,7 +48,8 @@ flowchart LR
 | Operação | Método e URL |
 | --- | --- |
 | Consultar agenda | `GET /api/agenda?data=YYYY-MM-DD` |
-| Buscar reserva | `GET /api/reservas/{codigo}` |
+| Pesquisar reservas | `GET /api/reservas?termo=Camila` |
+| Consultar reserva pelo código | `GET /api/reservas/{codigo}` |
 | Criar reserva | `POST /api/reservas` |
 | Reagendar | `PATCH /api/reservas/{codigo}` |
 | Filtrar salas | `GET /api/salas?capacidade=20&equipamento=Projetor` |
@@ -57,7 +58,7 @@ flowchart LR
 | Registrar vistoria | `POST /api/vistorias` |
 | Verificar disponibilidade da API | `GET /health` |
 
-Use **Reagendar reserva** para localizar a reserva pelo código e escolher uma sala, data e horário. O código, o responsável e a atividade são preservados. Se o destino estiver ocupado no momento da gravação, a API devolve HTTP `409` e a reserva permanece no local, data e horário anteriores.
+Use a busca do cabeçalho ou **Reagendar reserva** para localizar a reserva pelo código, responsável ou atividade. A busca aceita termos parciais e ignora acentos e diferenças entre maiúsculas e minúsculas. Depois de localizar a reserva, você pode escolher outra sala, data ou horário. O código, o responsável e a atividade são preservados. Se o destino estiver ocupado no momento da gravação, a API devolve HTTP `409` e a reserva permanece no local, data e horário anteriores.
 
 No `PATCH /api/reservas/{codigo}`, envie `horario` e, para alterar o local ou o dia, inclua também `salaId` e `data` no formato `AAAA-MM-DD`.
 

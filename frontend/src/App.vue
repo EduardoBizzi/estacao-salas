@@ -20,7 +20,13 @@ const areas = [
 ] as const
 
 type Area = typeof areas[number]['id']
-type ModalReserva = { reserva?: Reserva; salaId?: number; horario?: string; buscarParaReagendar?: boolean }
+type ModalReserva = {
+  reserva?: Reserva
+  salaId?: number
+  horario?: string
+  buscarParaReagendar?: boolean
+  buscaInicial?: string
+}
 
 function areaAtual(): Area {
   return areas.find(({ id }) => '#' + id === location.hash)?.id ?? 'agenda'
@@ -39,13 +45,11 @@ const salaDaAgenda = ref(0)
 const salaDasVistorias = ref(0)
 const modal = ref<ModalReserva>()
 const campoBusca = ref<HTMLInputElement>()
-const codigo = ref('')
-const buscando = ref(false)
+const termoBusca = ref('')
 const erroBusca = ref('')
 const toast = ref('')
 let timerToast: number | undefined
 let agendaController: AbortController | undefined
-let buscaController: AbortController | undefined
 
 function mudarArea() {
   area.value = areaAtual()
@@ -82,29 +86,15 @@ async function carregarAgenda() {
 }
 
 watch(dia, carregarAgenda, { immediate: true })
-watch(codigo, () => {
-  erroBusca.value = ''
-  buscaController?.abort()
-  buscando.value = false
-})
+watch(termoBusca, () => { erroBusca.value = '' })
 
-async function buscarReserva() {
-  const valor = codigo.value.trim().toUpperCase()
-  if (!valor || buscando.value) return
-  erroBusca.value = ''
-  buscando.value = true
-  const controller = new AbortController()
-  buscaController = controller
-  try {
-    const reserva = await api.reserva(valor, controller.signal)
-    if (!controller.signal.aborted && !modal.value) modal.value = { reserva }
-  } catch (error) {
-    if (!controller.signal.aborted) {
-      erroBusca.value = mensagemErro(error, 'Não foi possível buscar a reserva. Tente novamente.')
-    }
-  } finally {
-    if (!controller.signal.aborted) buscando.value = false
+function buscarReserva() {
+  const termo = termoBusca.value.trim()
+  if (!termo) {
+    erroBusca.value = 'Digite um código, responsável ou atividade.'
+    return
   }
+  modal.value = { buscarParaReagendar: true, buscaInicial: termo }
 }
 
 function atalhoBusca(event: KeyboardEvent) {
@@ -165,7 +155,6 @@ onUnmounted(() => {
   window.removeEventListener('keydown', atalhoBusca)
   window.clearTimeout(timerToast)
   agendaController?.abort()
-  buscaController?.abort()
 })
 </script>
 
@@ -197,29 +186,27 @@ onUnmounted(() => {
         <span>Recepção</span><ChevronRight :size="14" aria-hidden="true" /><strong>{{ nomeArea }}</strong>
       </div>
       <div class="topbar-actions">
-        <form class="lookup" role="search" aria-label="Buscar reserva por código" @submit.prevent="buscarReserva">
-          <label class="visually-hidden" for="busca-codigo">Código da reserva</label>
+        <form class="lookup" role="search" aria-label="Buscar reservas" @submit.prevent="buscarReserva">
+          <label class="visually-hidden" for="busca-reserva">Código, responsável ou atividade</label>
           <div class="lookup-field">
             <Search :size="17" aria-hidden="true" />
             <input
-              id="busca-codigo"
+              id="busca-reserva"
               ref="campoBusca"
-              v-model="codigo"
+              v-model="termoBusca"
               type="search"
-              placeholder="Código da reserva"
-              maxlength="24"
+              placeholder="Código, responsável ou atividade"
+              maxlength="140"
               autocomplete="off"
-              autocapitalize="characters"
+              autocapitalize="none"
               enterkeyhint="search"
               spellcheck="false"
               :aria-invalid="Boolean(erroBusca)"
               :aria-describedby="erroBusca ? 'erro-busca' : undefined"
               required
             />
-            <kbd v-if="!codigo" aria-hidden="true">/</kbd>
-            <button v-else type="submit" class="lookup-submit" :disabled="buscando">
-              {{ buscando ? 'Buscando…' : 'Buscar' }}
-            </button>
+            <kbd v-if="!termoBusca" aria-hidden="true">/</kbd>
+            <button v-else type="submit" class="lookup-submit">Buscar</button>
           </div>
           <p v-if="erroBusca" id="erro-busca" class="lookup-error" role="alert">{{ erroBusca }}</p>
         </form>

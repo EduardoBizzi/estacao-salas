@@ -153,8 +153,8 @@ function salva() {
 
 .inspection-switch .button[aria-pressed="true"] {
   border-color: transparent;
-  background: var(--mint);
-  color: var(--green-ink);
+  background: var(--accent-tint);
+  color: var(--accent-ink);
 }
 
 @media (max-width: 530px) {

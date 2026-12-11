@@ -13,5 +13,5 @@
 
   document.documentElement.dataset.tema = tema
   document.querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', tema === 'escuro' ? '#10110f' : '#eaece6')
+    ?.setAttribute('content', tema === 'escuro' ? '#10131a' : '#e9eef5')
 })()

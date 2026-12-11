@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
   text-align: left;
   overflow-wrap: anywhere;
 }
-.reservation-result:hover { background: var(--mint); color: var(--green-ink); }
+.reservation-result:hover { background: var(--accent-tint); color: var(--accent-ink); }
 .reservation-result > span { display: grid; gap: 3px; }
 .reservation-result strong { color: var(--ink); font-size: 14px; }
 .reservation-result:hover strong { color: inherit; }
